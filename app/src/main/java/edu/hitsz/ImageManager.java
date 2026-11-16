@@ -98,7 +98,9 @@ public final class ImageManager {
     }
 
     private static Bitmap load(Context context, int resId) {
-        return BitmapFactory.decodeResource(context.getResources(), resId);
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inScaled = false;
+        return BitmapFactory.decodeResource(context.getResources(), resId, options);
     }
 
     public static Bitmap get(String className) {
