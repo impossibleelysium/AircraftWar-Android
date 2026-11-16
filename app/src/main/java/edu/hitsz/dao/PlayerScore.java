@@ -1,0 +1,39 @@
+package edu.hitsz.dao;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+public class PlayerScore implements Comparable<PlayerScore>{
+    private int rank;
+    private String PlayerName;
+    private int score;
+    private LocalDateTime RecordTime;
+
+    public PlayerScore(int rank,String PlayerName,int score,LocalDateTime RecordTime){
+        this.rank = rank;
+        this.PlayerName = PlayerName;
+        this.score = score;
+        this.RecordTime = RecordTime;
+    }
+
+    public int getRank() { return rank; }
+
+    public void setRank(int rank) { this.rank = rank; }
+
+    public String getPlayerName() { return PlayerName; }
+
+    public int getScore(){ return score; }
+
+    public LocalDateTime getRecordTime() { return RecordTime; }
+
+    @Override
+    public String toString(){
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        return String.format("%-4d %-10s %-6d %s",rank,PlayerName,score,RecordTime.format(formatter));
+    }
+
+    @Override
+    public int compareTo(PlayerScore score){
+        return Integer.compare(this.score,score.score);
+    }
+}
