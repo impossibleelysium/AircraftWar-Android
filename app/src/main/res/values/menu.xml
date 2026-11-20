@@ -1,0 +1,27 @@
+<resources>
+    <string name="menu_title">飞机大战</string>
+    <string name="menu_difficulty">选择难度</string>
+    <string name="menu_settings">设置</string>
+    <string name="menu_back">返回首页</string>
+    <style name="MenuIconButton">
+        <item name="android:layout_width">96dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:padding">6dp</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">#EFF7FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="MenuDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">#64E6FA</item>
+        <item name="colorSecondary">#64E6FA</item>
+        <item name="colorSurface">#112542</item>
+        <item name="colorSurfaceContainerHigh">#112542</item>
+        <item name="colorOnSurface">#ECF8FF</item>
+        <item name="colorControlNormal">#9AAFCA</item>
+        <item name="colorControlActivated">#64E6FA</item>
+    </style>
+</resources>
