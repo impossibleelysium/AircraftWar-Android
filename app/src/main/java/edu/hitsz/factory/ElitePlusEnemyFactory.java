@@ -9,8 +9,10 @@ public class ElitePlusEnemyFactory implements EnemyFactory{
 
     @Override
     public EnemyAircraft createEnemy(){
-        int x = (int) (Math.random() * (GameConfig.WINDOW_WIDTH - ImageManager.MOB_ENEMY_IMAGE.getWidth()));
-        int y = (int) (Math.random() * GameConfig.WINDOW_HEIGHT * 0.05);
+        int halfWidth = ImageManager.ELITE_PLUS_ENEMY_IMAGE.getWidth() / 2;
+        int x = halfWidth + (int) (Math.random()
+                * (GameConfig.WINDOW_WIDTH - 2 * halfWidth));
+        int y = ImageManager.ELITE_PLUS_ENEMY_IMAGE.getHeight() / 2;
         return new ElitePlusEnemy(x,y, (int) (Math.random() * 7) - 3,10,30);
     }
 }

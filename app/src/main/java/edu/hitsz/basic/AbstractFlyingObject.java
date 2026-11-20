@@ -13,8 +13,8 @@ import android.graphics.Bitmap;
 public abstract class AbstractFlyingObject {
 
     //locationX,locationY为图片中心位置坐标
-    protected int locationX;
-    protected int locationY;
+    protected float locationX;
+    protected float locationY;
 
     // x,y轴移动速度
     protected int speedX;
@@ -47,8 +47,12 @@ public abstract class AbstractFlyingObject {
      * 若飞行对象触碰到横向边界，横向速度反向
      */
     public void forward() {
-        locationX += speedX;
-        locationY += speedY;
+        forward(1f);
+    }
+
+    public void forward(float movementScale) {
+        locationX += speedX * movementScale;
+        locationY += speedY * movementScale;
         if (locationX <= 0 || locationX >= GameConfig.WINDOW_WIDTH) {
             // 横向超出边界后反向
             speedX = -speedX;
@@ -76,8 +80,8 @@ public abstract class AbstractFlyingObject {
         int fFactor = flyingObject instanceof AbstractAircraft ? 2 : 1;//对方
 
         //对方坐标、宽度、高度
-        int x = flyingObject.getLocationX();
-        int y = flyingObject.getLocationY();
+        float x = flyingObject.getPreciseLocationX();
+        float y = flyingObject.getPreciseLocationY();
         int fWidth = flyingObject.getWidth();
         int fHeight = flyingObject.getHeight();
 
@@ -88,16 +92,24 @@ public abstract class AbstractFlyingObject {
     }
 
     public int getLocationX() {
-        return locationX;
+        return Math.round(locationX);
     }
 
     public int getLocationY() {
+        return Math.round(locationY);
+    }
+
+    public float getPreciseLocationX() {
+        return locationX;
+    }
+
+    public float getPreciseLocationY() {
         return locationY;
     }
 
     public void setLocation(double locationX, double locationY){
-        this.locationX = (int) locationX;
-        this.locationY = (int) locationY;
+        this.locationX = (float) locationX;
+        this.locationY = (float) locationY;
     }
 
     public int getSpeedY() {

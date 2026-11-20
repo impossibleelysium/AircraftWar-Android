@@ -73,6 +73,9 @@ public class HeroAircraft extends AbstractAircraft {
 
 
     public void reset() {
+        // 重新进入游戏时恢复对象的有效状态
+        this.isValid = true;
+
         // 1. 恢复满血
         this.hp = maxHp;
 
