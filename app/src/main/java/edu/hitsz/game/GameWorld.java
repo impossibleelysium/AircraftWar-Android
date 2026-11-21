@@ -30,6 +30,8 @@ import edu.hitsz.factory.EliteEnemyFactory;
 import edu.hitsz.factory.ElitePlusEnemyFactory;
 import edu.hitsz.factory.EliteProEnemyFactory;
 import edu.hitsz.factory.MobEnemyFactory;
+import edu.hitsz.music.MyMediaPlayer;
+import edu.hitsz.music.MySoundPool;
 import edu.hitsz.observer.BombSubject;
 import edu.hitsz.observer.FreezeSubject;
 import edu.hitsz.prop.AbstractProp;
@@ -68,11 +70,13 @@ public abstract class GameWorld {
     protected int backGroundTop = 0;
 
     protected Bitmap backgroundImage;
+    private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random random = new Random();
     private float accumulator = 0f;
 
     protected GameWorld(Context context, String difficulty) {
+        this.context = context.getApplicationContext();
         this.difficulty = difficulty;
         ImageManager.init(context);
 
@@ -84,6 +88,9 @@ public abstract class GameWorld {
         backgroundImage = ImageManager.getBackgroundByDifficulty(difficulty);
         paint.setFilterBitmap(true);
         initSettings();
+
+        MySoundPool.init(this.context);
+        MyMediaPlayer.startBgm(this.context);
     }
 
     protected abstract void initSettings();
@@ -200,6 +207,7 @@ public abstract class GameWorld {
                     getBossHp());
             enemyAircrafts.add(boss);
             bossExists = true;
+            MyMediaPlayer.startBossBgm(context);
         }
     }
 
@@ -212,6 +220,7 @@ public abstract class GameWorld {
             if (heroAircraft.crash(bullet)) {
                 heroAircraft.decreaseHp(bullet.getPower());
                 bullet.vanish();
+                MySoundPool.playBulletHit();
             }
         }
 
@@ -227,6 +236,7 @@ public abstract class GameWorld {
                 if (enemy.crash(bullet)) {
                     enemy.decreaseHp(bullet.getPower());
                     bullet.vanish();
+                    MySoundPool.playBulletHit();
 
                     if (enemy.notValid()) {
                         score += enemy.getScore();
@@ -234,6 +244,7 @@ public abstract class GameWorld {
                         if (enemy instanceof BossEnemy) {
                             bossExists = false;
                             nextBossScore += 1000;
+                            MyMediaPlayer.startBgm(context);
                             String[] types = ((BossEnemy) enemy).getDropPropTypes();
                             for (int i = 0; i < 3; i++) {
                                 String type = types[random.nextInt(types.length)];
@@ -277,6 +288,7 @@ public abstract class GameWorld {
             }
 
             if (prop instanceof PropBomb) {
+                MySoundPool.playBombExplosion();
                 BombSubject bombSubject = new BombSubject();
                 for (EnemyAircraft enemy : enemyAircrafts) {
                     bombSubject.addObserver(enemy);
@@ -295,6 +307,7 @@ public abstract class GameWorld {
                     }
                 }
             } else if (prop instanceof PropFreeze) {
+                MySoundPool.playGetSupply();
                 FreezeSubject freezeSubject = new FreezeSubject();
                 for (EnemyAircraft enemy : enemyAircrafts) {
                     freezeSubject.addObserver(enemy);
@@ -304,6 +317,7 @@ public abstract class GameWorld {
                 }
                 freezeSubject.trigger();
             } else {
+                MySoundPool.playGetSupply();
                 prop.effect(heroAircraft);
             }
 
@@ -331,8 +345,10 @@ public abstract class GameWorld {
     }
 
     private void checkResultAction() {
-        if (heroAircraft.getHp() <= 0) {
+        if (heroAircraft.getHp() <= 0 && !gameOverFlag) {
             gameOverFlag = true;
+            MyMediaPlayer.stopBgm();
+            MySoundPool.playGameOver();
         }
     }
 
@@ -495,5 +511,19 @@ public abstract class GameWorld {
         backgroundImage = ImageManager.getBackgroundByDifficulty(difficulty);
         initSettings();
         resetExtraState();
+        MyMediaPlayer.startBgm(context);
+    }
+
+    public void pauseAudio() {
+        MyMediaPlayer.pause();
+    }
+
+    public void resumeAudio() {
+        MyMediaPlayer.resume();
+    }
+
+    public void releaseAudio() {
+        MyMediaPlayer.release();
+        MySoundPool.release();
     }
 }

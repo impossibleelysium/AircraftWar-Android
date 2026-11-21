@@ -17,7 +17,7 @@ import android.view.MotionEvent;
 
 public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Runnable {
 
-    private static final long FRAME_DELAY_MS = 33;
+    private static final long FRAME_DELAY_MS = 15;
 
     private final RectF backgroundBounds =
             new RectF(0, 0, GameConfig.WINDOW_WIDTH, GameConfig.WINDOW_HEIGHT);
