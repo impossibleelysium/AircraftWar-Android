@@ -1,24 +1,103 @@
 package edu.hitsz;
 
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.RadioGroup;
+import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 public class MainActivity extends AppCompatActivity {
+    private SharedPreferences preferences;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightStatusBars(false);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(false);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
+        preferences = getSharedPreferences("game_menu", MODE_PRIVATE);
+        // The old music setting controlled both kinds of audio.
+        if (!preferences.contains(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED)) {
+            preferences.edit().putBoolean(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
+                    audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED)).apply();
+        }
+        findViewById(R.id.menu_difficulty).setOnClickListener(view -> showMenuDialog(true));
+        findViewById(R.id.menu_settings).setOnClickListener(view -> showMenuDialog(false));
+        findViewById(R.id.start_game_button).setOnClickListener(view -> {
+            Intent intent = new Intent(this, GameActivity.class);
+            intent.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty());
+            intent.putExtra(GameActivity.EXTRA_MUSIC_ENABLED, audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED));
+            intent.putExtra(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
+                    audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
+            startActivity(intent);
+        });
+    }
+
+    private String difficulty() {
+        return preferences.getString(GameActivity.EXTRA_DIFFICULTY, "普通");
+    }
+
+    private boolean audioEnabled(String key) {
+        return preferences.getBoolean(key, true);
+    }
+
+    private void bindAudioSwitch(View panel, int switchId, String key) {
+        SwitchCompat audioSwitch = panel.findViewById(switchId);
+        audioSwitch.setChecked(audioEnabled(key));
+        audioSwitch.setOnCheckedChangeListener((button, checked) ->
+                preferences.edit().putBoolean(key, checked).apply());
+    }
+
+    private void showMenuDialog(boolean chooseDifficulty) {
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this,
+                R.style.MenuDialog);
+        View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.menu_dialog, null);
+        AlertDialog dialog = builder.setView(panel).create();
+        TextView title = panel.findViewById(R.id.dialog_title);
+        title.setText(chooseDifficulty ? R.string.menu_difficulty : R.string.menu_settings);
+        panel.findViewById(R.id.dialog_back).setOnClickListener(view -> dialog.dismiss());
+        RadioGroup difficulties = panel.findViewById(R.id.difficulty_group);
+        if (chooseDifficulty) {
+            panel.findViewById(R.id.audio_settings).setVisibility(View.GONE);
+            String selected = difficulty();
+            difficulties.check("简单".equals(selected) ? R.id.difficulty_easy
+                    : "困难".equals(selected) ? R.id.difficulty_hard : R.id.difficulty_normal);
+            View.OnClickListener select = view -> {
+                int id = view.getId();
+                String value = id == R.id.difficulty_easy ? "简单"
+                        : id == R.id.difficulty_hard ? "困难" : "普通";
+                preferences.edit().putString(GameActivity.EXTRA_DIFFICULTY, value).apply();
+                dialog.dismiss();
+            };
+            for (int i = 0; i < difficulties.getChildCount(); i++) {
+                difficulties.getChildAt(i).setOnClickListener(select);
+            }
+        } else {
+            difficulties.setVisibility(View.GONE);
+            bindAudioSwitch(panel, R.id.music_switch, GameActivity.EXTRA_MUSIC_ENABLED);
+            bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
+        }
+        dialog.show();
     }
 }

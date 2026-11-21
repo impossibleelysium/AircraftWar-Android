@@ -25,10 +25,15 @@ public abstract class BaseBullet extends AbstractFlyingObject implements PropObs
 
     @Override
     public void forward() {
+        forward(1f);
+    }
+
+    @Override
+    public void forward(float movementScale) {
         if (isFrozen) {
             return;
         }
-        super.forward();
+        super.forward(movementScale);
 
         // 判定 x 轴出界
         if (locationX <= 0 || locationX >= GameConfig.WINDOW_WIDTH) {

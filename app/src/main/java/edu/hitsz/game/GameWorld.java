@@ -41,7 +41,7 @@ import edu.hitsz.prop.PropFreeze;
 
 public abstract class GameWorld {
 
-    // 原版 timeInterval = 40ms
+    // 保留原版每 40ms 一次的生成、射击和碰撞节奏。
     protected static final float TIME_INTERVAL = 0.04f;
 
     protected final String difficulty;
@@ -67,7 +67,7 @@ public abstract class GameWorld {
     protected int difficultyTimer = 0;
     protected int nextBossScore = -1;
     protected boolean backgroundSwitched = false;
-    protected int backGroundTop = 0;
+    protected float backGroundTop = 0;
 
     protected Bitmap backgroundImage;
     private final Context context;
@@ -112,7 +112,19 @@ public abstract class GameWorld {
             return;
         }
 
-        accumulator += Math.min(deltaSeconds, 0.2f);
+        float frameSeconds = Math.min(deltaSeconds, 0.05f);
+        float movementScale = frameSeconds / TIME_INTERVAL;
+
+        bulletsMoveAction(movementScale);
+        aircraftsMoveAction(movementScale);
+        propsMoveAction(movementScale);
+
+        backGroundTop += movementScale;
+        if (backGroundTop >= GameConfig.WINDOW_HEIGHT) {
+            backGroundTop -= GameConfig.WINDOW_HEIGHT;
+        }
+
+        accumulator += frameSeconds;
 
         while (accumulator >= TIME_INTERVAL) {
             step();
@@ -138,19 +150,11 @@ public abstract class GameWorld {
         }
 
         shootAction();
-        bulletsMoveAction();
-        aircraftsMoveAction();
-        propsMoveAction();
         checkBossSpawn();
         crashCheckAction();
         postProcessAction();
         checkResultAction();
 
-        // 原版在 paint() 中滚动背景
-        backGroundTop++;
-        if (backGroundTop >= GameConfig.WINDOW_HEIGHT) {
-            backGroundTop = 0;
-        }
     }
 
     private void shootAction() {
@@ -172,24 +176,24 @@ public abstract class GameWorld {
         }
     }
 
-    private void bulletsMoveAction() {
+    private void bulletsMoveAction(float movementScale) {
         for (BaseBullet bullet : heroBullets) {
-            bullet.forward();
+            bullet.forward(movementScale);
         }
         for (BaseBullet bullet : enemyBullets) {
-            bullet.forward();
+            bullet.forward(movementScale);
         }
     }
 
-    private void aircraftsMoveAction() {
+    private void aircraftsMoveAction(float movementScale) {
         for (EnemyAircraft enemy : enemyAircrafts) {
-            enemy.forward();
+            enemy.forward(movementScale);
         }
     }
 
-    private void propsMoveAction() {
+    private void propsMoveAction(float movementScale) {
         for (AbstractProp prop : props) {
-            prop.forward();
+            prop.forward(movementScale);
         }
     }
 
@@ -201,7 +205,7 @@ public abstract class GameWorld {
             int[] values = {-3, -2, -1, 1, 2, 3};
             BossEnemy boss = new BossEnemy(
                     GameConfig.WINDOW_WIDTH / 2,
-                    100,
+                    ImageManager.BOSS_ENEMY_IMAGE.getHeight() / 2,
                     values[random.nextInt(values.length)],
                     0,
                     getBossHp());
@@ -355,17 +359,18 @@ public abstract class GameWorld {
     // ================= 绘制 =================
 
     public void draw(Canvas canvas, int viewWidth, int viewHeight) {
-        float scale = Math.min(
-                viewWidth / (float) GameConfig.WINDOW_WIDTH,
-                viewHeight / (float) GameConfig.WINDOW_HEIGHT);
-        float offsetX = (viewWidth - GameConfig.WINDOW_WIDTH * scale) / 2f;
-        float offsetY = (viewHeight - GameConfig.WINDOW_HEIGHT * scale) / 2f;
+        float scale = viewWidth / (float) GameConfig.WINDOW_WIDTH;
 
         canvas.save();
-        canvas.translate(offsetX, offsetY);
         canvas.scale(scale, scale);
+
         drawVirtualWorld(canvas);
+
         canvas.restore();
+
+        if (gameOverFlag) {
+            drawGameOver(canvas, viewWidth, viewHeight);
+        }
     }
 
     private void drawVirtualWorld(Canvas canvas) {
@@ -413,18 +418,22 @@ public abstract class GameWorld {
         canvas.drawText("SCORE: " + score, 10, 25, paint);
         canvas.drawText("LIFE: " + heroAircraft.getHp(), 10, 47, paint);
 
-        if (gameOverFlag) {
-            paint.setColor(0x99000000);
-            canvas.drawRect(0, 0,
-                    GameConfig.WINDOW_WIDTH, GameConfig.WINDOW_HEIGHT, paint);
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(48);
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("GAME OVER",
-                    GameConfig.WINDOW_WIDTH / 2f,
-                    GameConfig.WINDOW_HEIGHT / 2f, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
-        }
+    }
+
+    private void drawGameOver(Canvas canvas, int viewWidth, int viewHeight) {
+        paint.setColor(0xB3000000);
+        canvas.drawRect(0, 0, viewWidth, viewHeight, paint);
+
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(48);
+        paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(
+                "GAME OVER",
+                viewWidth / 2f,
+                viewHeight / 2f,
+                paint
+        );
+        paint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawObject(Canvas canvas, AbstractFlyingObject object) {
@@ -435,8 +444,8 @@ public abstract class GameWorld {
         if (bitmap == null) {
             return;
         }
-        float left = object.getLocationX() - object.getWidth() / 2f;
-        float top = object.getLocationY() - object.getHeight() / 2f;
+        float left = object.getPreciseLocationX() - object.getWidth() / 2f;
+        float top = object.getPreciseLocationY() - object.getHeight() / 2f;
         canvas.drawBitmap(bitmap, left, top, paint);
     }
 
@@ -453,14 +462,9 @@ public abstract class GameWorld {
             return false;
         }
 
-        float scale = Math.min(
-                viewWidth / (float) GameConfig.WINDOW_WIDTH,
-                viewHeight / (float) GameConfig.WINDOW_HEIGHT);
-        float offsetX = (viewWidth - GameConfig.WINDOW_WIDTH * scale) / 2f;
-        float offsetY = (viewHeight - GameConfig.WINDOW_HEIGHT * scale) / 2f;
-
-        float gameX = (event.getX() - offsetX) / scale;
-        float gameY = (event.getY() - offsetY) / scale;
+        float scale = viewWidth / (float) GameConfig.WINDOW_WIDTH;
+        float gameX = event.getX() / scale;
+        float gameY = event.getY() / scale;
 
         float halfWidth = heroAircraft.getWidth() / 2f;
         float halfHeight = heroAircraft.getHeight() / 2f;
@@ -513,7 +517,6 @@ public abstract class GameWorld {
         resetExtraState();
         MyMediaPlayer.startBgm(context);
     }
-
     public void pauseAudio() {
         MyMediaPlayer.pause();
     }

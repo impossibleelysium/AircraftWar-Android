@@ -1,43 +1,75 @@
 package edu.hitsz.game;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
 import edu.hitsz.ImageManager;
-import edu.hitsz.aircraft.HeroAircraft;
 import edu.hitsz.application.GameConfig;
-import android.view.MotionEvent;
+
+import java.util.concurrent.locks.LockSupport;
 
 public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Runnable {
 
-    private static final long FRAME_DELAY_MS = 15;
-
-    private final RectF backgroundBounds =
-            new RectF(0, 0, GameConfig.WINDOW_WIDTH, GameConfig.WINDOW_HEIGHT);
-    private final RectF heroBounds = new RectF();
-    private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static final long FRAME_INTERVAL_NANOS =
+            1_000_000_000L / 60;
 
     private volatile boolean running;
     private Thread renderThread;
 
-    private final GameWorld world;
+    private GameWorld world;
+    private final String difficulty;
+
+    private GameWorld createGameWorld() {
+        switch (difficulty) {
+            case "简单":
+                return new EasyGameWorld(getContext());
+
+            case "困难":
+                return new HardGameWorld(getContext());
+
+            case "普通":
+            default:
+                return new NormalGameWorld(getContext());
+        }
+    }
+
+    public BaseGame(Context context) {
+        this(context, null, "普通");
+    }
+
+    public BaseGame(Context context, String difficulty) {
+        this(context, null, difficulty);
+    }
 
     public BaseGame(Context context, AttributeSet attrs) {
+        this(context, attrs, "普通");
+    }
+
+    private BaseGame(
+            Context context,
+            AttributeSet attrs,
+            String difficulty
+    ) {
         super(context, attrs);
-        world = new NormalGameWorld(context);
+
+        this.difficulty =
+                difficulty == null ? "普通" : difficulty;
+
         getHolder().addCallback(this);
     }
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        GameConfig.configureViewport(getWidth(), getHeight());
         ImageManager.init(getContext());
+        if (world == null) {
+            world = createGameWorld();
+        }
         running = true;
         renderThread = new Thread(this, "aircraft-war-render");
         renderThread.start();
@@ -45,7 +77,7 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        // drawFrame reads the current dimensions of the locked canvas.
+        GameConfig.configureViewport(width, height);
     }
 
     @Override
@@ -74,34 +106,42 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     @Override
     public void run() {
         SurfaceHolder holder = getHolder();
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return;
+        }
 
         long lastFrameNanos = System.nanoTime();
 
         while (running) {
-            long now = System.nanoTime();
-            float deltaSeconds = (now - lastFrameNanos) / 1_000_000_000f;
-            lastFrameNanos = now;
+            long frameStartNanos = System.nanoTime();
+            float deltaSeconds =
+                    (frameStartNanos - lastFrameNanos) / 1_000_000_000f;
+            lastFrameNanos = frameStartNanos;
 
-            synchronized (world) {
-                world.update(deltaSeconds);
+            synchronized (activeWorld) {
+                activeWorld.update(deltaSeconds);
             }
 
             Canvas canvas = holder.lockCanvas();
             if (canvas != null) {
                 try {
                     canvas.drawColor(Color.BLACK);
-                    synchronized (world) {
-                        world.draw(canvas, canvas.getWidth(), canvas.getHeight());
+                    synchronized (activeWorld) {
+                        activeWorld.draw(canvas, canvas.getWidth(), canvas.getHeight());
                     }
                 } finally {
                     holder.unlockCanvasAndPost(canvas);
                 }
             }
 
-            try {
-                Thread.sleep(FRAME_DELAY_MS);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+            long frameUsedNanos = System.nanoTime() - frameStartNanos;
+            long remainingNanos = FRAME_INTERVAL_NANOS - frameUsedNanos;
+            if (remainingNanos > 0) {
+                LockSupport.parkNanos(remainingNanos);
+            }
+
+            if (Thread.currentThread().isInterrupted()) {
                 return;
             }
         }
@@ -109,11 +149,15 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return false;
+        }
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_MOVE:
-                synchronized (world) {
-                    return world.onTouchEvent(event, getWidth(), getHeight());
+                synchronized (activeWorld) {
+                    return activeWorld.onTouchEvent(event, getWidth(), getHeight());
                 }
             case MotionEvent.ACTION_UP:
                 performClick();

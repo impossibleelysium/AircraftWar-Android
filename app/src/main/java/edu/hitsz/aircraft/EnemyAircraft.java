@@ -55,7 +55,12 @@ public abstract class EnemyAircraft extends AbstractAircraft implements PropObse
     }
 
     public void forward() {
-        super.forward();
+        forward(1f);
+    }
+
+    @Override
+    public void forward(float movementScale) {
+        super.forward(movementScale);
         if (locationY >= GameConfig.WINDOW_HEIGHT) {
             vanish();
         }
