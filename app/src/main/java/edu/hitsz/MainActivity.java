@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import edu.hitsz.util.SoundEffectUtils;
 
 public class MainActivity extends AppCompatActivity {
     private SharedPreferences preferences;
@@ -42,6 +43,9 @@ public class MainActivity extends AppCompatActivity {
             preferences.edit().putBoolean(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
                     audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED)).apply();
         }
+        SoundEffectUtils.apply(
+                findViewById(android.R.id.content),
+                audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
         findViewById(R.id.menu_difficulty).setOnClickListener(view -> showMenuDialog(true));
         findViewById(R.id.menu_settings).setOnClickListener(view -> showMenuDialog(false));
         findViewById(R.id.start_game_button).setOnClickListener(view -> {
@@ -52,6 +56,8 @@ public class MainActivity extends AppCompatActivity {
                     audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
             startActivity(intent);
         });
+        findViewById(R.id.menu_rank).setOnClickListener(view ->
+                startActivity(new Intent(this, edu.hitsz.rank.RankActivity.class)));
     }
 
     private String difficulty() {
@@ -65,8 +71,14 @@ public class MainActivity extends AppCompatActivity {
     private void bindAudioSwitch(View panel, int switchId, String key) {
         SwitchCompat audioSwitch = panel.findViewById(switchId);
         audioSwitch.setChecked(audioEnabled(key));
-        audioSwitch.setOnCheckedChangeListener((button, checked) ->
-                preferences.edit().putBoolean(key, checked).apply());
+        audioSwitch.setOnCheckedChangeListener((button, checked) -> {
+            preferences.edit().putBoolean(key, checked).apply();
+            if (GameActivity.EXTRA_SOUND_EFFECTS_ENABLED.equals(key)) {
+                SoundEffectUtils.apply(
+                        findViewById(android.R.id.content), checked);
+                SoundEffectUtils.apply(panel.getRootView(), checked);
+            }
+        });
     }
 
     private void showMenuDialog(boolean chooseDifficulty) {
@@ -99,5 +111,8 @@ public class MainActivity extends AppCompatActivity {
             bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
         }
         dialog.show();
+        SoundEffectUtils.apply(
+                dialog.getWindow().getDecorView(),
+                audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
     }
 }

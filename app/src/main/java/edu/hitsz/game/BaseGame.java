@@ -18,11 +18,21 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     private static final long FRAME_INTERVAL_NANOS =
             1_000_000_000L / 60;
 
+    public interface OnGameOverListener {
+        void onGameOver(int score, String difficulty);
+    }
+
     private volatile boolean running;
     private Thread renderThread;
 
     private GameWorld world;
     private final String difficulty;
+    private OnGameOverListener gameOverListener;
+    private boolean gameOverNotified = false;
+
+    public void setOnGameOverListener(OnGameOverListener listener) {
+        this.gameOverListener = listener;
+    }
 
     private GameWorld createGameWorld() {
         switch (difficulty) {
@@ -121,6 +131,18 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
 
             synchronized (activeWorld) {
                 activeWorld.update(deltaSeconds);
+            }
+
+            if (!gameOverNotified && activeWorld.isGameOver()) {
+                gameOverNotified = true;
+                final int score = activeWorld.getScore();
+                final String gameDifficulty = activeWorld.getDifficulty();
+
+                post(() -> {
+                    if (gameOverListener != null) {
+                        gameOverListener.onGameOver(score, gameDifficulty);
+                    }
+                });
             }
 
             Canvas canvas = holder.lockCanvas();

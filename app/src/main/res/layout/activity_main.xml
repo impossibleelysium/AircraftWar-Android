@@ -55,6 +55,9 @@
             <androidx.appcompat.widget.AppCompatButton android:id="@+id/menu_settings"
                 style="@style/MenuIconButton" android:layout_marginStart="28dp"
                 android:drawableTop="@drawable/menu_settings_icon" android:text="@string/menu_settings" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/menu_rank"
+                style="@style/MenuIconButton" android:layout_marginStart="28dp"
+                android:drawableTop="@drawable/menu_rank_icon" android:text="@string/menu_rank" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </FrameLayout>

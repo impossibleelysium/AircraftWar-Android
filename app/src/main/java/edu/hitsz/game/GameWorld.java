@@ -6,8 +6,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.view.MotionEvent;
 
 import java.util.Arrays;
@@ -43,6 +45,8 @@ public abstract class GameWorld {
 
     // 保留原版每 40ms 一次的生成、射击和碰撞节奏。
     protected static final float TIME_INTERVAL = 0.04f;
+    /** 1=科技徽章 2=极简 3=金色战利品 */
+    private static final int SCORE_STYLE = 3;
 
     protected final String difficulty;
     protected final HeroAircraft heroAircraft;
@@ -72,6 +76,10 @@ public abstract class GameWorld {
     protected Bitmap backgroundImage;
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint heartFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint heartStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path heartPath = new Path();
     private final Random random = new Random();
     private float accumulator = 0f;
 
@@ -412,12 +420,185 @@ public abstract class GameWorld {
         }
         drawObject(canvas, heroAircraft);
 
-        paint.setColor(Color.RED);
-        paint.setTextSize(22);
-        paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText("SCORE: " + score, 10, 25, paint);
-        canvas.drawText("LIFE: " + heroAircraft.getHp(), 10, 47, paint);
+        drawScore(canvas);
+        drawHealthBar(canvas);
 
+    }
+
+    private void drawHealthBar(Canvas canvas) {
+        int maxHp = Math.max(1, heroAircraft.getMaxHp());
+        int hp = Math.max(0, heroAircraft.getHp());
+
+        final int heartCount = 10;
+        final float heartSize = 18f;
+        final float gap = 3f;
+        final float top = 36f;
+        final float startX = 12f;
+        final int hpPerHeart = Math.max(1,
+                (maxHp + heartCount - 1) / heartCount);
+
+        for (int i = 0; i < heartCount; i++) {
+            int heartStart = i * hpPerHeart;
+            int heartCapacity = Math.min(hpPerHeart,
+                    Math.max(0, maxHp - heartStart));
+
+            float fraction = heartCapacity <= 0
+                    ? 0f
+                    : (hp - heartStart) / (float) heartCapacity;
+            fraction = Math.max(0f, Math.min(1f, fraction));
+
+            drawHeart(canvas,
+                    startX + i * (heartSize + gap),
+                    top,
+                    heartSize,
+                    fraction);
+        }
+
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(12);
+        paint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(hp + " / " + maxHp,
+                12f,
+                top + heartSize + 14f,
+                paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawHeart(Canvas canvas, float left, float top,
+                           float size, float fraction) {
+        float w = size;
+        float h = size;
+
+        heartPath.reset();
+        heartPath.moveTo(w * 0.50f, h * 0.92f);
+        heartPath.cubicTo(w * 0.05f, h * 0.60f,
+                w * 0.02f, h * 0.16f, w * 0.30f, h * 0.16f);
+        heartPath.cubicTo(w * 0.43f, h * 0.16f,
+                w * 0.50f, h * 0.27f, w * 0.50f, h * 0.34f);
+        heartPath.cubicTo(w * 0.50f, h * 0.27f,
+                w * 0.57f, h * 0.16f, w * 0.70f, h * 0.16f);
+        heartPath.cubicTo(w * 0.98f, h * 0.16f,
+                w * 0.95f, h * 0.60f, w * 0.50f, h * 0.92f);
+        heartPath.close();
+
+        canvas.save();
+        canvas.translate(left, top);
+
+        heartFillPaint.setStyle(Paint.Style.FILL);
+        heartFillPaint.setColor(0xFF3A1018);
+        canvas.drawPath(heartPath, heartFillPaint);
+
+        if (fraction > 0f) {
+            canvas.save();
+            canvas.clipRect(0, 0, w * fraction, h);
+            heartFillPaint.setColor(0xFFFF3B4E);
+            canvas.drawPath(heartPath, heartFillPaint);
+            canvas.restore();
+        }
+
+        heartStrokePaint.setStyle(Paint.Style.STROKE);
+        heartStrokePaint.setStrokeWidth(1.2f);
+        heartStrokePaint.setColor(0xFFFFB3B3);
+        canvas.drawPath(heartPath, heartStrokePaint);
+
+        canvas.restore();
+    }
+
+    private void drawScore(Canvas canvas) {
+        switch (SCORE_STYLE) {
+            case 2:
+                drawMinimalScore(canvas);
+                break;
+            case 3:
+                drawGoldScore(canvas);
+                break;
+            case 1:
+            default:
+                drawBadgeScore(canvas);
+                break;
+        }
+    }
+
+    private void drawBadgeScore(Canvas canvas) {
+        float right = GameConfig.WINDOW_WIDTH - 12f;
+        float top = 10f;
+        float width = 132f;
+        float height = 52f;
+        RectF badge = new RectF(right - width, top, right, top + height);
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setColor(0x9906122C);
+        canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
+
+        scorePaint.setStyle(Paint.Style.STROKE);
+        scorePaint.setStrokeWidth(1.2f);
+        scorePaint.setColor(0x8064E6FA);
+        canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setTextAlign(Paint.Align.LEFT);
+        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        scorePaint.setTextSize(11f);
+        scorePaint.setColor(0xFF9AAFCA);
+        canvas.drawText("得分", badge.left + 12f, badge.top + 18f, scorePaint);
+
+        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTextSize(24f);
+        scorePaint.setColor(0xFFECFDFF);
+        scorePaint.setShadowLayer(3f, 0f, 1f, 0xAA000000);
+        canvas.drawText(String.valueOf(score),
+                badge.left + 12f, badge.bottom - 12f, scorePaint);
+        scorePaint.clearShadowLayer();
+    }
+
+    private void drawMinimalScore(Canvas canvas) {
+        float right = GameConfig.WINDOW_WIDTH - 12f;
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setTextAlign(Paint.Align.RIGHT);
+        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        scorePaint.setTextSize(11f);
+        scorePaint.setColor(0xFF9AAFCA);
+        canvas.drawText("得分", right, 20f, scorePaint);
+
+        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTextSize(24f);
+        scorePaint.setColor(0xFFECFDFF);
+        scorePaint.setShadowLayer(4f, 0f, 2f, 0xCC000000);
+        canvas.drawText(String.valueOf(score), right, 45f, scorePaint);
+        scorePaint.clearShadowLayer();
+    }
+
+    private void drawGoldScore(Canvas canvas) {
+        float right = GameConfig.WINDOW_WIDTH - 12f;
+        float top = 10f;
+        float width = 132f;
+        float height = 52f;
+        RectF badge = new RectF(right - width, top, right, top + height);
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setColor(0xAA06122C);
+        canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
+
+        scorePaint.setStyle(Paint.Style.STROKE);
+        scorePaint.setStrokeWidth(1.2f);
+        scorePaint.setColor(0xB3FFD54F);
+        canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setTextAlign(Paint.Align.LEFT);
+        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        scorePaint.setTextSize(11f);
+        scorePaint.setColor(0xFFC9B98A);
+        canvas.drawText("得分", badge.left + 12f, badge.top + 18f, scorePaint);
+
+        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTextSize(24f);
+        scorePaint.setColor(0xFFFFD54F);
+        scorePaint.setShadowLayer(4f, 0f, 2f, 0xCC000000);
+        canvas.drawText(String.valueOf(score),
+                badge.left + 12f, badge.bottom - 12f, scorePaint);
+        scorePaint.clearShadowLayer();
     }
 
     private void drawGameOver(Canvas canvas, int viewWidth, int viewHeight) {
