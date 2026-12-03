@@ -7,11 +7,21 @@ import edu.hitsz.prop.AbstractProp;
 import edu.hitsz.prop.PropFactory;
 
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public abstract class EnemyAircraft extends AbstractAircraft implements PropObserver {
 
+    private static final ScheduledExecutorService FREEZE_SCHEDULER =
+            Executors.newScheduledThreadPool(1);
+
     private static int hpBonus = 0;
     private static int speedBonus = 0;
+
+    private boolean frozen = false;
+    private int frozenSpeedX = 0;
+    private int frozenSpeedY = 0;
 
     public EnemyAircraft(int locationX, int locationY, int speedX, int speedY, int hp) {
         super(locationX, locationY, speedX, speedY, hp);
@@ -93,8 +103,23 @@ public abstract class EnemyAircraft extends AbstractAircraft implements PropObse
 
     @Override
     public void onFreeze() {
+        if (frozen) {
+            return;
+        }
+
+        frozen = true;
+        frozenSpeedX = speedX;
+        frozenSpeedY = speedY;
         speedX = 0;
         speedY = 0;
+
+        FREEZE_SCHEDULER.schedule(() -> {
+            if (isValid && frozen) {
+                speedX = frozenSpeedX;
+                speedY = frozenSpeedY;
+                frozen = false;
+            }
+        }, 5, TimeUnit.SECONDS);
     }
 
     /** 击毁该敌机获得的基础分数 */

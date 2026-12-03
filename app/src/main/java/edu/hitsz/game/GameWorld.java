@@ -13,6 +13,7 @@ import android.graphics.Typeface;
 import android.view.MotionEvent;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -38,6 +39,8 @@ import edu.hitsz.observer.BombSubject;
 import edu.hitsz.observer.FreezeSubject;
 import edu.hitsz.prop.AbstractProp;
 import edu.hitsz.prop.PropBomb;
+import edu.hitsz.prop.PropBullet;
+import edu.hitsz.prop.PropBulletPlus;
 import edu.hitsz.prop.PropFactory;
 import edu.hitsz.prop.PropFreeze;
 
@@ -79,9 +82,23 @@ public abstract class GameWorld {
     private final Paint heartFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint heartStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint buffPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path heartPath = new Path();
     private final Random random = new Random();
     private float accumulator = 0f;
+
+    private float scorePulseTime = 0f;
+    private float bossFlashTime = 0f;
+    private final List<BuffTimer> activeBuffs = new ArrayList<>();
+    private final List<FloatingScore> floatingScores = new ArrayList<>();
+
+    private static final float SCORE_PULSE_DURATION = 0.18f;
+    private static final float BOSS_FLASH_DURATION = 0.8f;
+    private static final float FLOATING_SCORE_LIFE = 0.8f;
+
+    private static final int BUFF_SCATTER = 1;
+    private static final int BUFF_CIRCLE = 2;
+    private static final int BUFF_FREEZE = 3;
 
     protected GameWorld(Context context, String difficulty) {
         this.context = context.getApplicationContext();
@@ -123,6 +140,8 @@ public abstract class GameWorld {
         float frameSeconds = Math.min(deltaSeconds, 0.05f);
         float movementScale = frameSeconds / TIME_INTERVAL;
 
+        updateEffects(frameSeconds);
+
         bulletsMoveAction(movementScale);
         aircraftsMoveAction(movementScale);
         propsMoveAction(movementScale);
@@ -141,6 +160,76 @@ public abstract class GameWorld {
                 break;
             }
         }
+    }
+
+    private void updateEffects(float deltaSeconds) {
+        if (scorePulseTime > 0f) {
+            scorePulseTime = Math.max(0f, scorePulseTime - deltaSeconds);
+        }
+        if (bossFlashTime > 0f) {
+            bossFlashTime = Math.max(0f, bossFlashTime - deltaSeconds);
+        }
+        Iterator<BuffTimer> buffIterator = activeBuffs.iterator();
+        while (buffIterator.hasNext()) {
+            BuffTimer buff = buffIterator.next();
+            buff.remaining -= deltaSeconds;
+            if (buff.remaining <= 0f) {
+                buffIterator.remove();
+            }
+        }
+
+        Iterator<FloatingScore> iterator = floatingScores.iterator();
+        while (iterator.hasNext()) {
+            FloatingScore item = iterator.next();
+            item.life -= deltaSeconds;
+            item.y -= 34f * deltaSeconds;
+            if (item.life <= 0f) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private void addScore(int points, float x, float y, boolean boss) {
+        score += points;
+        scorePulseTime = SCORE_PULSE_DURATION;
+        floatingScores.add(new FloatingScore(
+                "+" + points, x, y, FLOATING_SCORE_LIFE));
+
+        if (boss) {
+            bossFlashTime = BOSS_FLASH_DURATION;
+        }
+    }
+
+    private void startBuff(int type, float seconds) {
+        if (type == BUFF_SCATTER || type == BUFF_CIRCLE) {
+            // 散射和环形占用同一个射击 Buff 槽位
+            activeBuffs.removeIf(buff ->
+                    buff.type == BUFF_SCATTER
+                            || buff.type == BUFF_CIRCLE);
+        } else {
+            for (BuffTimer buff : activeBuffs) {
+                if (buff.type == type) {
+                    buff.remaining = seconds;
+                    buff.total = seconds;
+                    return;
+                }
+            }
+        }
+
+        Bitmap icon;
+        String label;
+        if (type == BUFF_CIRCLE) {
+            icon = ImageManager.PROP_BULLET_PLUS_IMAGE;
+            label = "环形";
+        } else if (type == BUFF_FREEZE) {
+            icon = ImageManager.PROP_FREEZE_IMAGE;
+            label = "冻结";
+        } else {
+            icon = ImageManager.PROP_BULLET_IMAGE;
+            label = "散射";
+        }
+
+        activeBuffs.add(new BuffTimer(type, seconds, icon, label));
     }
 
     private void step() {
@@ -251,7 +340,10 @@ public abstract class GameWorld {
                     MySoundPool.playBulletHit();
 
                     if (enemy.notValid()) {
-                        score += enemy.getScore();
+                        addScore(enemy.getScore(),
+                                enemy.getLocationX(),
+                                enemy.getLocationY(),
+                                enemy instanceof BossEnemy);
 
                         if (enemy instanceof BossEnemy) {
                             bossExists = false;
@@ -314,12 +406,16 @@ public abstract class GameWorld {
                 while (enemyIterator.hasNext()) {
                     EnemyAircraft enemy = enemyIterator.next();
                     if (enemy.notValid()) {
-                        score += enemy.getScore();
+                        addScore(enemy.getScore(),
+                                enemy.getLocationX(),
+                                enemy.getLocationY(),
+                                enemy instanceof BossEnemy);
                         enemyIterator.remove();
                     }
                 }
             } else if (prop instanceof PropFreeze) {
                 MySoundPool.playGetSupply();
+                startBuff(BUFF_FREEZE, 5f);
                 FreezeSubject freezeSubject = new FreezeSubject();
                 for (EnemyAircraft enemy : enemyAircrafts) {
                     freezeSubject.addObserver(enemy);
@@ -330,6 +426,11 @@ public abstract class GameWorld {
                 freezeSubject.trigger();
             } else {
                 MySoundPool.playGetSupply();
+                if (prop instanceof PropBullet) {
+                    startBuff(BUFF_SCATTER, 15f);
+                } else if (prop instanceof PropBulletPlus) {
+                    startBuff(BUFF_CIRCLE, 8f);
+                }
                 prop.effect(heroAircraft);
             }
 
@@ -420,8 +521,10 @@ public abstract class GameWorld {
         }
         drawObject(canvas, heroAircraft);
 
+        drawFloatingScores(canvas);
         drawScore(canvas);
         drawHealthBar(canvas);
+        drawBuffTimers(canvas);
 
     }
 
@@ -432,7 +535,7 @@ public abstract class GameWorld {
         final int heartCount = 10;
         final float heartSize = 18f;
         final float gap = 3f;
-        final float top = 36f;
+        final float top = 10f;
         final float startX = 12f;
         final int hpPerHeart = Math.max(1,
                 (maxHp + heartCount - 1) / heartCount);
@@ -570,10 +673,28 @@ public abstract class GameWorld {
     }
 
     private void drawGoldScore(Canvas canvas) {
+        String label = "得分";
+        String value = String.valueOf(score);
         float right = GameConfig.WINDOW_WIDTH - 12f;
         float top = 10f;
-        float width = 132f;
-        float height = 52f;
+        float height = 44f;
+        float padding = 12f;
+        float gap = 10f;
+
+        float pulse = scorePulseTime > 0f
+                ? scorePulseTime / SCORE_PULSE_DURATION
+                : 0f;
+        float valueSize = 24f * (1f + 0.22f * pulse);
+
+        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        scorePaint.setTextSize(13f);
+        float labelWidth = scorePaint.measureText(label);
+
+        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTextSize(valueSize);
+        float valueWidth = scorePaint.measureText(value);
+
+        float width = padding + labelWidth + gap + valueWidth + padding;
         RectF badge = new RectF(right - width, top, right, top + height);
 
         scorePaint.setStyle(Paint.Style.FILL);
@@ -588,17 +709,99 @@ public abstract class GameWorld {
         scorePaint.setStyle(Paint.Style.FILL);
         scorePaint.setTextAlign(Paint.Align.LEFT);
         scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        scorePaint.setTextSize(11f);
+        scorePaint.setTextSize(13f);
         scorePaint.setColor(0xFFC9B98A);
-        canvas.drawText("得分", badge.left + 12f, badge.top + 18f, scorePaint);
+        float labelBaseline = badge.centerY()
+                - (scorePaint.ascent() + scorePaint.descent()) / 2f;
+        canvas.drawText(label,
+                badge.left + padding, labelBaseline, scorePaint);
 
         scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        scorePaint.setTextSize(24f);
+        scorePaint.setTextSize(valueSize);
+        scorePaint.setColor(bossFlashTime > 0f
+                ? 0xFFFFEB3B
+                : 0xFFFFD54F);
+        scorePaint.setShadowLayer(
+                bossFlashTime > 0f ? 7f : 4f,
+                0f, 2f,
+                bossFlashTime > 0f ? 0xAAFFD54F : 0xCC000000);
+        float valueBaseline = badge.centerY()
+                - (scorePaint.ascent() + scorePaint.descent()) / 2f;
+        canvas.drawText(value,
+                badge.left + padding + labelWidth + gap,
+                valueBaseline, scorePaint);
+        scorePaint.clearShadowLayer();
+    }
+
+    private void drawFloatingScores(Canvas canvas) {
+        if (floatingScores.isEmpty()) {
+            return;
+        }
+
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setTextAlign(Paint.Align.CENTER);
+        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTextSize(16f);
         scorePaint.setColor(0xFFFFD54F);
         scorePaint.setShadowLayer(4f, 0f, 2f, 0xCC000000);
-        canvas.drawText(String.valueOf(score),
-                badge.left + 12f, badge.bottom - 12f, scorePaint);
+
+        for (FloatingScore item : floatingScores) {
+            int alpha = (int) (255f * item.life / FLOATING_SCORE_LIFE);
+            scorePaint.setAlpha(Math.max(0, Math.min(255, alpha)));
+            canvas.drawText(item.text, item.x, item.y, scorePaint);
+        }
+
+        scorePaint.setAlpha(255);
         scorePaint.clearShadowLayer();
+        scorePaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawBuffTimers(Canvas canvas) {
+        if (activeBuffs.isEmpty()) {
+            return;
+        }
+
+        float baseX = 34f;
+        float cy = 112f;
+        float radius = 18f;
+        float spacing = 54f;
+
+        for (int i = 0; i < activeBuffs.size(); i++) {
+            BuffTimer buff = activeBuffs.get(i);
+            float cx = baseX + i * spacing;
+            RectF oval = new RectF(
+                    cx - radius, cy - radius,
+                    cx + radius, cy + radius);
+
+            buffPaint.setStyle(Paint.Style.FILL);
+            buffPaint.setColor(0x9906122C);
+            canvas.drawCircle(cx, cy, radius + 3f, buffPaint);
+
+            buffPaint.setStyle(Paint.Style.STROKE);
+            buffPaint.setStrokeWidth(3.5f);
+            buffPaint.setColor(0xFFFFD54F);
+            float sweep = 360f * (buff.remaining / buff.total);
+            canvas.drawArc(oval, -90f, sweep, false, buffPaint);
+
+            if (buff.icon != null) {
+                RectF iconBounds = new RectF(
+                        cx - 10f, cy - 10f,
+                        cx + 10f, cy + 10f);
+                paint.setFilterBitmap(true);
+                canvas.drawBitmap(buff.icon, null, iconBounds, paint);
+            }
+
+            scorePaint.setStyle(Paint.Style.FILL);
+            scorePaint.setTextAlign(Paint.Align.CENTER);
+            scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            scorePaint.setTextSize(9f);
+            scorePaint.setColor(0xFFC9B98A);
+            canvas.drawText(buff.label, cx, cy + radius + 16f, scorePaint);
+            canvas.drawText(String.format("%.0fs", buff.remaining),
+                    cx, cy + radius + 27f, scorePaint);
+        }
+
+        scorePaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawGameOver(Canvas canvas, int viewWidth, int viewHeight) {
@@ -692,6 +895,10 @@ public abstract class GameWorld {
         gameOverFlag = false;
         backGroundTop = 0;
         accumulator = 0f;
+        scorePulseTime = 0f;
+        bossFlashTime = 0f;
+        activeBuffs.clear();
+        floatingScores.clear();
 
         backgroundImage = ImageManager.getBackgroundByDifficulty(difficulty);
         initSettings();
@@ -709,5 +916,35 @@ public abstract class GameWorld {
     public void releaseAudio() {
         MyMediaPlayer.release();
         MySoundPool.release();
+    }
+
+    private static class FloatingScore {
+        final String text;
+        final float x;
+        float y;
+        float life;
+
+        FloatingScore(String text, float x, float y, float life) {
+            this.text = text;
+            this.x = x;
+            this.y = y;
+            this.life = life;
+        }
+    }
+
+    private static class BuffTimer {
+        final int type;
+        final Bitmap icon;
+        final String label;
+        float total;
+        float remaining;
+
+        BuffTimer(int type, float seconds, Bitmap icon, String label) {
+            this.type = type;
+            this.icon = icon;
+            this.label = label;
+            this.total = seconds;
+            this.remaining = seconds;
+        }
     }
 }
