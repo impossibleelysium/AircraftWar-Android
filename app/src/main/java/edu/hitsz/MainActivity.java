@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import edu.hitsz.util.SoundEffectUtils;
+import edu.hitsz.rank.RankActivity;
 
 public class MainActivity extends AppCompatActivity {
     private SharedPreferences preferences;
@@ -56,8 +57,18 @@ public class MainActivity extends AppCompatActivity {
                     audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
             startActivity(intent);
         });
-        findViewById(R.id.menu_rank).setOnClickListener(view ->
-                startActivity(new Intent(this, edu.hitsz.rank.RankActivity.class)));
+        findViewById(R.id.menu_rank)
+                .setOnClickListener(view -> {
+                    Intent intent =
+                            new Intent(this, RankActivity.class);
+
+                    intent.putExtra(
+                            RankActivity.EXTRA_DIFFICULTY,
+                            difficulty()
+                    );
+
+                    startActivity(intent);
+                });
     }
 
     private String difficulty() {

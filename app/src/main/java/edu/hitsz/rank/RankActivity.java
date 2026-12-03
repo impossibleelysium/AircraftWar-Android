@@ -14,7 +14,7 @@ import java.util.List;
 
 import edu.hitsz.R;
 import edu.hitsz.GameActivity;
-import edu.hitsz.dao.MemoryScoreDao;
+import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.PlayerScore;
 import edu.hitsz.dao.ScoreDao;
 import edu.hitsz.util.SoundEffectUtils;
@@ -46,7 +46,7 @@ public class RankActivity extends AppCompatActivity {
 
         // 队友完成 SQLite 后改成：
         // scoreDao = new ScoreDaoImpl(this, difficulty);
-        scoreDao = MemoryScoreDao.getInstance();
+        scoreDao = new SQLiteScoreDao(this, difficulty);
 
         ListView listView = findViewById(R.id.lv_rank);
         emptyView = findViewById(R.id.tv_empty);

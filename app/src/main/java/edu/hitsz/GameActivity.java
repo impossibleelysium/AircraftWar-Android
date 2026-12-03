@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-import edu.hitsz.dao.MemoryScoreDao;
+import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.ScoreDao;
 import edu.hitsz.game.BaseGame;
 import edu.hitsz.music.MyMediaPlayer;
@@ -89,7 +89,7 @@ public class GameActivity extends AppCompatActivity {
 
                     // 数据库完成后改成：
                     // ScoreDao scoreDao = new ScoreDaoImpl(this, difficulty);
-                    ScoreDao scoreDao = MemoryScoreDao.getInstance();
+                    ScoreDao scoreDao = new SQLiteScoreDao(this, difficulty);
                     scoreDao.AddScore(score, playerName);
 
                     Intent intent = new Intent(this, RankActivity.class);
