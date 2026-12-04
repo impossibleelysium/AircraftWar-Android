@@ -1,6 +1,7 @@
 package edu.hitsz.rank;
 
 import android.os.Bundle;
+import android.graphics.Typeface;
 import android.view.View;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -27,13 +28,17 @@ public class RankActivity extends AppCompatActivity {
     private RankAdapter adapter;
     private TextView emptyView;
     private boolean soundEffectsEnabled;
+    private String difficulty;
+    private TextView tabEasy;
+    private TextView tabNormal;
+    private TextView tabHard;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_rank);
 
-        String difficulty = getIntent().getStringExtra(EXTRA_DIFFICULTY);
+        difficulty = getIntent().getStringExtra(EXTRA_DIFFICULTY);
         if (difficulty == null) {
             difficulty = "普通";
         }
@@ -44,8 +49,7 @@ public class RankActivity extends AppCompatActivity {
                         GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
                         true);
 
-        // 队友完成 SQLite 后改成：
-        // scoreDao = new ScoreDaoImpl(this, difficulty);
+
         scoreDao = new SQLiteScoreDao(this, difficulty);
 
         ListView listView = findViewById(R.id.lv_rank);
@@ -61,7 +65,46 @@ public class RankActivity extends AppCompatActivity {
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
 
+        bindDifficultyTabs();
         loadScores();
+    }
+
+    private void bindDifficultyTabs() {
+        tabEasy = findViewById(R.id.tab_easy);
+        tabNormal = findViewById(R.id.tab_normal);
+        tabHard = findViewById(R.id.tab_hard);
+
+        tabEasy.setOnClickListener(v -> switchDifficulty("简单"));
+        tabNormal.setOnClickListener(v -> switchDifficulty("普通"));
+        tabHard.setOnClickListener(v -> switchDifficulty("困难"));
+
+        updateTabs();
+    }
+
+    private void switchDifficulty(String value) {
+        if (value.equals(difficulty)) {
+            return;
+        }
+        difficulty = value;
+        scoreDao = new SQLiteScoreDao(this, difficulty);
+        updateTabs();
+        loadScores();
+    }
+
+    private void updateTabs() {
+        styleTab(tabEasy, "简单");
+        styleTab(tabNormal, "普通");
+        styleTab(tabHard, "困难");
+    }
+
+    private void styleTab(TextView tab, String value) {
+        boolean selected = value.equals(difficulty);
+        tab.setBackgroundResource(selected
+                ? R.drawable.bg_rank_tab_selected : 0);
+        tab.setTextColor(selected ? 0xFFECFDFF : 0xFF9AAFCA);
+        tab.setTypeface(null,
+                selected ? Typeface.BOLD : Typeface.NORMAL);
+        tab.setSoundEffectsEnabled(soundEffectsEnabled);
     }
 
     @Override

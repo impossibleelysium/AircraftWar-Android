@@ -23,6 +23,7 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     }
 
     private volatile boolean running;
+    private volatile boolean paused = false;
     private Thread renderThread;
 
     private GameWorld world;
@@ -32,6 +33,23 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
 
     public void setOnGameOverListener(OnGameOverListener listener) {
         this.gameOverListener = listener;
+    }
+
+    /** 打开设置面板时暂停世界更新，画面保持最后一帧。 */
+    public void setPaused(boolean value) {
+        paused = value;
+    }
+
+    /** 清空当前局，从满血重新开始。 */
+    public void restartGame() {
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return;
+        }
+        synchronized (activeWorld) {
+            activeWorld.reset();
+        }
+        gameOverNotified = false;
     }
 
     private GameWorld createGameWorld() {
@@ -129,20 +147,22 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
                     (frameStartNanos - lastFrameNanos) / 1_000_000_000f;
             lastFrameNanos = frameStartNanos;
 
-            synchronized (activeWorld) {
-                activeWorld.update(deltaSeconds);
-            }
+            if (!paused) {
+                synchronized (activeWorld) {
+                    activeWorld.update(deltaSeconds);
+                }
 
-            if (!gameOverNotified && activeWorld.isGameOver()) {
-                gameOverNotified = true;
-                final int score = activeWorld.getScore();
-                final String gameDifficulty = activeWorld.getDifficulty();
+                if (!gameOverNotified && activeWorld.isGameOver()) {
+                    gameOverNotified = true;
+                    final int score = activeWorld.getScore();
+                    final String gameDifficulty = activeWorld.getDifficulty();
 
-                post(() -> {
-                    if (gameOverListener != null) {
-                        gameOverListener.onGameOver(score, gameDifficulty);
-                    }
-                });
+                    post(() -> {
+                        if (gameOverListener != null) {
+                            gameOverListener.onGameOver(score, gameDifficulty);
+                        }
+                    });
+                }
             }
 
             Canvas canvas = holder.lockCanvas();
