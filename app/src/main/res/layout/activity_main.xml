@@ -1,62 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#06122C">
+    android:layout_width="match_parent" android:layout_height="match_parent">
 
-    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
-        android:src="@drawable/menu_starflight" android:scaleType="centerCrop"
-        android:importantForAccessibility="no" />
+    <include layout="@layout/view_menu_background" />
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent">
 
         <edu.hitsz.MenuTitleView android:id="@+id/menu_title"
+            style="@style/MenuTitlePosition"
             android:layout_width="0dp" android:layout_height="wrap_content"
-            android:text="@string/menu_title" android:textSize="79sp" android:textColor="#F0FAFF"
+            android:layout_marginTop="16dp"
+            android:maxLines="1"
+            android:text="@string/menu_title" android:textSize="77sp" android:textColor="#F0FAFF"
             android:fontFamily="serif" android:textFontWeight="900" android:textScaleX="1.10"
             android:paddingHorizontal="16dp"
             android:gravity="center"
             app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintVertical_bias="0.455" />
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/start_game_button"
+            app:layout_constraintVertical_chainStyle="packed" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/start_game_button"
-            android:layout_width="0dp"
-            android:layout_height="68dp"
+            style="@style/MenuGameButton"
+            android:layout_marginTop="@dimen/menu_section_gap"
             android:background="@drawable/menu_start"
-            android:gravity="center"
-            android:letterSpacing="0.10"
-            android:shadowColor="#08BCFF"
-            android:shadowRadius="3"
             android:text="@string/start_game"
-            android:textColor="#ECFDFF"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            app:backgroundTint="@null"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/start_online_button"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintHorizontal_bias="0.494"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/menu_title"
-            app:layout_constraintVertical_bias="0.216"
-            app:layout_constraintWidth_max="370dp"
-            app:layout_constraintWidth_percent="0.76" />
+            app:layout_constraintTop_toBottomOf="@id/menu_title" />
 
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/start_online_button"
+            style="@style/MenuGameButton"
+            android:layout_marginTop="@dimen/menu_game_button_gap"
+            android:background="@drawable/menu_online_start"
+            android:shadowColor="#808BFF"
+            android:text="@string/start_online_match"
+            app:layout_constraintBottom_toTopOf="@id/menu_actions"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/start_game_button" />
+
+        <LinearLayout android:id="@+id/menu_actions"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="@dimen/menu_section_gap"
+            android:layout_marginBottom="@dimen/menu_bottom_padding"
             android:orientation="horizontal" android:gravity="center"
             app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/start_game_button" app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintVertical_bias="0.28">
+            app:layout_constraintTop_toBottomOf="@id/start_online_button"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintWidth_max="344dp">
             <androidx.appcompat.widget.AppCompatButton android:id="@+id/menu_difficulty"
-                style="@style/MenuIconButton" android:drawableTop="@drawable/menu_level_icon"
+                style="@style/MenuIconButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:drawableTop="@drawable/menu_level_icon"
                 android:text="@string/menu_difficulty" />
             <androidx.appcompat.widget.AppCompatButton android:id="@+id/menu_settings"
-                style="@style/MenuIconButton" android:layout_marginStart="28dp"
+                style="@style/MenuIconButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginStart="8dp"
                 android:drawableTop="@drawable/menu_settings_icon" android:text="@string/menu_settings" />
             <androidx.appcompat.widget.AppCompatButton android:id="@+id/menu_rank"
-                style="@style/MenuIconButton" android:layout_marginStart="28dp"
+                style="@style/MenuIconButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginStart="8dp"
                 android:drawableTop="@drawable/menu_rank_icon" android:text="@string/menu_rank" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>

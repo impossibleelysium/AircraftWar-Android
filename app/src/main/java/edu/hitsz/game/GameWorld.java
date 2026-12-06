@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Random;
 
 import edu.hitsz.ImageManager;
+import edu.hitsz.R;
 import edu.hitsz.aircraft.BossEnemy;
 import edu.hitsz.aircraft.EnemyAircraft;
 import edu.hitsz.aircraft.HeroAircraft;
@@ -50,6 +51,21 @@ public abstract class GameWorld {
     protected static final float TIME_INTERVAL = 0.04f;
     /** 1=科技徽章 2=极简 3=金色战利品 */
     private static final int SCORE_STYLE = 3;
+    static final int NO_OPPONENT_SCORE = -1;
+
+    private static final float SCORE_TOP = 10f;
+    private static final float SCORE_RIGHT = GameConfig.WINDOW_WIDTH - 12f;
+    private static final float SCORE_PADDING = 12f;
+    private static final float SCORE_LABEL_GAP = 10f;
+    private static final float SCORE_LABEL_SIZE = 20f;
+    private static final float SCORE_VALUE_SIZE = 24f;
+    private static final float SCORE_PULSE_SCALE = 0.22f;
+    private static final float ONLINE_SCORE_MIN_WIDTH = 152f;
+    private static final float ONLINE_SCORE_HEIGHT = 48f;
+    private static final float ONLINE_VERSUS_HEIGHT = 40f;
+    private static final Typeface SCORE_LABEL_FONT = Typeface.create("sans-serif", Typeface.NORMAL);
+    private static final Typeface SCORE_VALUE_FONT =
+            Typeface.create("sans-serif-condensed", Typeface.BOLD);
 
     protected final String difficulty;
     protected final HeroAircraft heroAircraft;
@@ -74,10 +90,13 @@ public abstract class GameWorld {
     protected int difficultyTimer = 0;
     protected int nextBossScore = -1;
     protected boolean backgroundSwitched = false;
+    private boolean fixedBackground;
     protected float backGroundTop = 0;
 
     protected Bitmap backgroundImage;
     private final Context context;
+    private final String yourScoreLabel;
+    private final String opponentScoreLabel;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint heartFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint heartStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -88,6 +107,8 @@ public abstract class GameWorld {
     private float accumulator = 0f;
 
     private float scorePulseTime = 0f;
+    private int opponentScore = NO_OPPONENT_SCORE;
+    private float opponentScorePulseTime;
     private float bossFlashTime = 0f;
     private final List<BuffTimer> activeBuffs = new ArrayList<>();
     private final List<FloatingScore> floatingScores = new ArrayList<>();
@@ -103,6 +124,8 @@ public abstract class GameWorld {
     protected GameWorld(Context context, String difficulty) {
         this.context = context.getApplicationContext();
         this.difficulty = difficulty;
+        yourScoreLabel = context.getString(R.string.your_score_label);
+        opponentScoreLabel = context.getString(R.string.opponent_score_label);
         ImageManager.init(context);
 
         EnemyAircraft.resetBonus();
@@ -133,11 +156,13 @@ public abstract class GameWorld {
      * deltaSeconds 单位是秒，不是毫秒。
      */
     public void update(float deltaSeconds) {
+        float frameSeconds = Math.min(deltaSeconds, 0.05f);
+        // 本机结束后仍继续播放对手涨分动画。
+        opponentScorePulseTime = Math.max(0f, opponentScorePulseTime - frameSeconds);
         if (gameOverFlag) {
             return;
         }
 
-        float frameSeconds = Math.min(deltaSeconds, 0.05f);
         float movementScale = frameSeconds / TIME_INTERVAL;
 
         updateEffects(frameSeconds);
@@ -160,6 +185,14 @@ public abstract class GameWorld {
                 break;
             }
         }
+    }
+
+    /** 绘制线程接收当前比分，联机开局显示零分时跳过放大动画。 */
+    void updateOpponentScore(int latestScore) {
+        if (opponentScore != NO_OPPONENT_SCORE && latestScore > opponentScore) {
+            opponentScorePulseTime = SCORE_PULSE_DURATION;
+        }
+        opponentScore = latestScore;
     }
 
     private void updateEffects(float deltaSeconds) {
@@ -439,7 +472,7 @@ public abstract class GameWorld {
         }
 
         // 分数达到 2000 切换背景
-        if (!backgroundSwitched && score >= 2000) {
+        if (!fixedBackground && !backgroundSwitched && score >= 2000) {
             if ("普通".equals(difficulty)) {
                 backgroundImage = ImageManager.BACKGROUND_NORMAL2_IMAGE;
             } else if ("困难".equals(difficulty)) {
@@ -479,6 +512,13 @@ public abstract class GameWorld {
 
         if (gameOverFlag) {
             drawGameOver(canvas, viewWidth, viewHeight);
+        }
+        if (opponentScore != NO_OPPONENT_SCORE) {
+            // 等待结算期间也把比分画在结束遮罩上方。
+            canvas.save();
+            canvas.scale(scale, scale);
+            drawOnlineScores(canvas);
+            canvas.restore();
         }
     }
 
@@ -522,7 +562,9 @@ public abstract class GameWorld {
         drawObject(canvas, heroAircraft);
 
         drawFloatingScores(canvas);
-        drawScore(canvas);
+        if (opponentScore == NO_OPPONENT_SCORE) {
+            drawScore(canvas);
+        }
         drawHealthBar(canvas);
         drawBuffTimers(canvas);
 
@@ -643,7 +685,7 @@ public abstract class GameWorld {
         scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         scorePaint.setTextSize(11f);
         scorePaint.setColor(0xFF9AAFCA);
-        canvas.drawText("得分", badge.left + 12f, badge.top + 18f, scorePaint);
+        canvas.drawText(yourScoreLabel, badge.left + 12f, badge.top + 18f, scorePaint);
 
         scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         scorePaint.setTextSize(24f);
@@ -662,7 +704,7 @@ public abstract class GameWorld {
         scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         scorePaint.setTextSize(11f);
         scorePaint.setColor(0xFF9AAFCA);
-        canvas.drawText("得分", right, 20f, scorePaint);
+        canvas.drawText(yourScoreLabel, right, 20f, scorePaint);
 
         scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         scorePaint.setTextSize(24f);
@@ -673,63 +715,93 @@ public abstract class GameWorld {
     }
 
     private void drawGoldScore(Canvas canvas) {
-        String label = "得分";
         String value = String.valueOf(score);
-        float right = GameConfig.WINDOW_WIDTH - 12f;
-        float top = 10f;
-        float height = 44f;
-        float padding = 12f;
-        float gap = 10f;
+        float valueSize = scoreValueSize(scorePulseTime);
+        float width = measureScoreWidth(yourScoreLabel, value, valueSize);
+        RectF badge = new RectF(SCORE_RIGHT - width, SCORE_TOP, SCORE_RIGHT, SCORE_TOP + 44f);
+        drawScoreBadge(canvas, badge, yourScoreLabel, value, valueSize, false);
+    }
 
-        float pulse = scorePulseTime > 0f
-                ? scorePulseTime / SCORE_PULSE_DURATION
-                : 0f;
-        float valueSize = 24f * (1f + 0.22f * pulse);
+    /** 使用两边分数放大时所需的共同宽度，保持徽章和 V.S 对齐。 */
+    private void drawOnlineScores(Canvas canvas) {
+        String yourValue = String.valueOf(score);
+        String opponentValue = String.valueOf(opponentScore);
+        float maxValueSize = scoreValueSize(SCORE_PULSE_DURATION);
+        float yourWidth = measureScoreWidth(yourScoreLabel, yourValue, maxValueSize);
+        float opponentWidth = measureScoreWidth(opponentScoreLabel, opponentValue, maxValueSize);
+        float width = Math.max(ONLINE_SCORE_MIN_WIDTH, Math.max(yourWidth, opponentWidth));
+        RectF badge = new RectF(SCORE_RIGHT - width, SCORE_TOP,
+                SCORE_RIGHT, SCORE_TOP + ONLINE_SCORE_HEIGHT);
+        drawScoreBadge(canvas, badge, yourScoreLabel, yourValue, scoreValueSize(scorePulseTime), false);
 
-        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        scorePaint.setTextSize(13f);
+        scorePaint.setTextAlign(Paint.Align.CENTER);
+        scorePaint.setTypeface(SCORE_VALUE_FONT);
+        scorePaint.setTextSize(26f);
+        float versusCenterY = badge.bottom + ONLINE_VERSUS_HEIGHT / 2f;
+        float versusBaseline = versusCenterY
+                - (scorePaint.ascent() + scorePaint.descent()) / 2f;
+        // 浅色细描边让黑色文字在深色地图上也能辨认。
+        scorePaint.setStyle(Paint.Style.STROKE);
+        scorePaint.setStrokeWidth(2f);
+        scorePaint.setColor(0xB3FFFFFF);
+        canvas.drawText("V.S", badge.centerX(), versusBaseline, scorePaint);
+        scorePaint.setStyle(Paint.Style.FILL);
+        scorePaint.setColor(Color.BLACK);
+        canvas.drawText("V.S", badge.centerX(), versusBaseline, scorePaint);
+
+        badge.offset(0f, ONLINE_SCORE_HEIGHT + ONLINE_VERSUS_HEIGHT);
+        drawScoreBadge(canvas, badge, opponentScoreLabel, opponentValue,
+                scoreValueSize(opponentScorePulseTime), true);
+    }
+
+    private float scoreValueSize(float pulseTime) {
+        return SCORE_VALUE_SIZE * (1f + SCORE_PULSE_SCALE * pulseTime / SCORE_PULSE_DURATION);
+    }
+
+    private float measureScoreWidth(String label, String value, float valueSize) {
+        scorePaint.setTypeface(SCORE_LABEL_FONT);
+        scorePaint.setTextSize(SCORE_LABEL_SIZE);
         float labelWidth = scorePaint.measureText(label);
 
-        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTypeface(SCORE_VALUE_FONT);
         scorePaint.setTextSize(valueSize);
-        float valueWidth = scorePaint.measureText(value);
+        return SCORE_PADDING * 2f + labelWidth + SCORE_LABEL_GAP + scorePaint.measureText(value);
+    }
 
-        float width = padding + labelWidth + gap + valueWidth + padding;
-        RectF badge = new RectF(right - width, top, right, top + height);
-
+    private void drawScoreBadge(Canvas canvas, RectF badge, String label, String value,
+                                float valueSize, boolean opponent) {
         scorePaint.setStyle(Paint.Style.FILL);
         scorePaint.setColor(0xAA06122C);
         canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
 
         scorePaint.setStyle(Paint.Style.STROKE);
         scorePaint.setStrokeWidth(1.2f);
-        scorePaint.setColor(0xB3FFD54F);
+        scorePaint.setColor(opponent ? 0xB3FF6B6B : 0xB3FFD54F);
         canvas.drawRoundRect(badge, 14f, 14f, scorePaint);
 
         scorePaint.setStyle(Paint.Style.FILL);
         scorePaint.setTextAlign(Paint.Align.LEFT);
-        scorePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        scorePaint.setTextSize(13f);
-        scorePaint.setColor(0xFFC9B98A);
+        scorePaint.setTypeface(SCORE_LABEL_FONT);
+        scorePaint.setTextSize(SCORE_LABEL_SIZE);
+        scorePaint.setColor(opponent ? 0xFFFFB3B3 : 0xFFC9B98A);
         float labelBaseline = badge.centerY()
                 - (scorePaint.ascent() + scorePaint.descent()) / 2f;
-        canvas.drawText(label,
-                badge.left + padding, labelBaseline, scorePaint);
+        float labelX = badge.left + SCORE_PADDING;
+        canvas.drawText(label, labelX, labelBaseline, scorePaint);
+        float valueX = labelX + scorePaint.measureText(label) + SCORE_LABEL_GAP;
 
-        scorePaint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        scorePaint.setTypeface(SCORE_VALUE_FONT);
         scorePaint.setTextSize(valueSize);
-        scorePaint.setColor(bossFlashTime > 0f
-                ? 0xFFFFEB3B
-                : 0xFFFFD54F);
+        boolean bossFlash = !opponent && bossFlashTime > 0f;
+        int normalValueColor = opponent ? 0xFFFF6B6B : 0xFFFFD54F;
+        scorePaint.setColor(bossFlash ? 0xFFFFEB3B : normalValueColor);
         scorePaint.setShadowLayer(
-                bossFlashTime > 0f ? 7f : 4f,
+                bossFlash ? 7f : 4f,
                 0f, 2f,
-                bossFlashTime > 0f ? 0xAAFFD54F : 0xCC000000);
+                bossFlash ? 0xAAFFD54F : 0xCC000000);
         float valueBaseline = badge.centerY()
                 - (scorePaint.ascent() + scorePaint.descent()) / 2f;
-        canvas.drawText(value,
-                badge.left + padding + labelWidth + gap,
-                valueBaseline, scorePaint);
+        canvas.drawText(value, valueX, valueBaseline, scorePaint);
         scorePaint.clearShadowLayer();
     }
 
@@ -862,6 +934,11 @@ public abstract class GameWorld {
         return true;
     }
 
+    /** 联机时固定背景，避免双方各自达到分数阈值后看到不同场景。 */
+    void setFixedBackground(boolean fixedBackground) {
+        this.fixedBackground = fixedBackground;
+    }
+
     public int getScore() {
         return score;
     }
@@ -896,6 +973,8 @@ public abstract class GameWorld {
         backGroundTop = 0;
         accumulator = 0f;
         scorePulseTime = 0f;
+        opponentScore = NO_OPPONENT_SCORE;
+        opponentScorePulseTime = 0f;
         bossFlashTime = 0f;
         activeBuffs.clear();
         floatingScores.clear();

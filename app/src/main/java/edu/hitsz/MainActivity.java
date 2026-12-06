@@ -1,13 +1,22 @@
 package edu.hitsz;
 
+import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.InetAddresses;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
@@ -17,11 +26,21 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import edu.hitsz.onlineBattle.OnlineMatchCoordinator;
 import edu.hitsz.util.SoundEffectUtils;
 import edu.hitsz.rank.RankActivity;
 
 public class MainActivity extends AppCompatActivity {
+    private static final int ANDROID_17_API_LEVEL = 37;
     private SharedPreferences preferences;
+    private final ActivityResultLauncher<String> localNetworkPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    startOnlineGame();
+                } else {
+                    Toast.makeText(this, R.string.match_local_network_denied, Toast.LENGTH_LONG).show();
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
                     audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
             startActivity(intent);
         });
+        findViewById(R.id.start_online_button).setOnClickListener(view -> requestOnlineGame());
         findViewById(R.id.menu_rank)
                 .setOnClickListener(view -> {
                     Intent intent =
@@ -69,6 +89,34 @@ public class MainActivity extends AppCompatActivity {
 
                     startActivity(intent);
                 });
+    }
+
+    /** 连接局域网地址时，在进入匹配页前处理 Android 17 的权限。 */
+    private void requestOnlineGame() {
+        if (Build.VERSION.SDK_INT >= ANDROID_17_API_LEVEL
+                && !matchServerHost().startsWith("127.")
+                && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                != PackageManager.PERMISSION_GRANTED) {
+            localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK);
+            return;
+        }
+        startOnlineGame();
+    }
+
+    private void startOnlineGame() {
+        Intent intent = new Intent(this, GameActivity.class);
+        intent.putExtra(GameActivity.EXTRA_ONLINE, true);
+        intent.putExtra(GameActivity.EXTRA_MATCH_SERVER_HOST, matchServerHost());
+        intent.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty());
+        intent.putExtra(GameActivity.EXTRA_MUSIC_ENABLED, audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED));
+        intent.putExtra(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
+                audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
+        startActivity(intent);
+    }
+
+    private String matchServerHost() {
+        return preferences.getString(GameActivity.EXTRA_MATCH_SERVER_HOST,
+                OnlineMatchCoordinator.DEFAULT_SERVER_HOST);
     }
 
     private String difficulty() {
@@ -96,13 +144,18 @@ public class MainActivity extends AppCompatActivity {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this,
                 R.style.MenuDialog);
         View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.menu_dialog, null);
+        if (!chooseDifficulty) {
+            builder.setPositiveButton(R.string.match_server_save, null);
+        }
         AlertDialog dialog = builder.setView(panel).create();
         TextView title = panel.findViewById(R.id.dialog_title);
         title.setText(chooseDifficulty ? R.string.menu_difficulty : R.string.menu_settings);
         panel.findViewById(R.id.dialog_back).setOnClickListener(view -> dialog.dismiss());
         RadioGroup difficulties = panel.findViewById(R.id.difficulty_group);
+        EditText addressInput = panel.findViewById(R.id.match_server_address);
         if (chooseDifficulty) {
             panel.findViewById(R.id.audio_settings).setVisibility(View.GONE);
+            panel.findViewById(R.id.match_server_settings).setVisibility(View.GONE);
             String selected = difficulty();
             difficulties.check("简单".equals(selected) ? R.id.difficulty_easy
                     : "困难".equals(selected) ? R.id.difficulty_hard : R.id.difficulty_normal);
@@ -120,10 +173,30 @@ public class MainActivity extends AppCompatActivity {
             difficulties.setVisibility(View.GONE);
             bindAudioSwitch(panel, R.id.music_switch, GameActivity.EXTRA_MUSIC_ENABLED);
             bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
+            addressInput.setText(matchServerHost());
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         }
         dialog.show();
+        if (!chooseDifficulty) {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(view -> saveMatchServerHost(addressInput, dialog));
+        }
         SoundEffectUtils.apply(
                 dialog.getWindow().getDecorView(),
                 audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
+    }
+
+    /** 保存时校验 IPv4，留空时恢复模拟器的默认地址。 */
+    private void saveMatchServerHost(EditText addressInput, AlertDialog dialog) {
+        String host = addressInput.getText().toString().trim();
+        if (host.isEmpty()) {
+            host = OnlineMatchCoordinator.DEFAULT_SERVER_HOST;
+        }
+        if (!InetAddresses.isNumericAddress(host) || host.contains(":") || "0.0.0.0".equals(host)) {
+            addressInput.setError(getString(R.string.match_server_invalid));
+            return;
+        }
+        preferences.edit().putString(GameActivity.EXTRA_MATCH_SERVER_HOST, host).apply();
+        dialog.dismiss();
     }
 }

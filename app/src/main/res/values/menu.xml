@@ -3,6 +3,33 @@
     <string name="menu_difficulty">选择难度</string>
     <string name="menu_settings">设置</string>
     <string name="menu_back">返回首页</string>
+    <dimen name="menu_section_gap">12dp</dimen>
+    <dimen name="menu_game_button_gap">18dp</dimen>
+    <dimen name="menu_bottom_padding">8dp</dimen>
+    <style name="MenuTitlePosition">
+        <item name="layout_constraintVertical_bias">0.96</item>
+    </style>
+    <style name="MenuGameButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">68dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:letterSpacing">0.10</item>
+        <item name="android:shadowColor">#08BCFF</item>
+        <item name="android:shadowRadius">3</item>
+        <item name="android:textColor">#ECFDFF</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@null</item>
+        <item name="layout_constraintWidth_max">340dp</item>
+        <item name="layout_constraintWidth_percent">0.70</item>
+    </style>
+    <style name="MenuMatchButton" parent="MenuGameButton">
+        <item name="android:layout_width">180dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:background">@drawable/menu_online_start</item>
+        <item name="android:shadowColor">#808BFF</item>
+        <item name="android:textSize">18sp</item>
+    </style>
     <style name="MenuIconButton">
         <item name="android:layout_width">96dp</item>
         <item name="android:layout_height">wrap_content</item>
@@ -23,5 +50,12 @@
         <item name="colorOnSurface">#ECF8FF</item>
         <item name="colorControlNormal">#9AAFCA</item>
         <item name="colorControlActivated">#64E6FA</item>
+    </style>
+    <style name="OnlineMatchResultDialog" parent="MenuDialog">
+        <item name="materialAlertDialogTitlePanelStyle">@style/MaterialAlertDialog.Material3.Title.Panel.CenterStacked</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/OnlineMatchResultTitle</item>
+    </style>
+    <style name="OnlineMatchResultTitle" parent="MaterialAlertDialog.Material3.Title.Text.CenterStacked">
+        <item name="android:textSize">27sp</item>
     </style>
 </resources>

@@ -12,6 +12,7 @@ import edu.hitsz.ImageManager;
 import edu.hitsz.application.GameConfig;
 
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.IntConsumer;
 
 public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Runnable {
 
@@ -29,9 +30,22 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     private final String difficulty;
     private OnGameOverListener gameOverListener;
     private boolean gameOverNotified = false;
+    private IntConsumer onlineScoreListener;
+    private int lastReportedScore;
+    private volatile int latestOpponentScore = GameWorld.NO_OPPONENT_SCORE;
 
     public void setOnGameOverListener(OnGameOverListener listener) {
         this.gameOverListener = listener;
+    }
+
+    /** 注册联机比分回调，开局后统一使用该难度的初始背景。 */
+    public void setOnlineScoreListener(IntConsumer listener) {
+        onlineScoreListener = listener;
+    }
+
+    /** 主线程接收最新的对手分数，由绘制线程在下一帧读取。 */
+    public void setOpponentScore(int score) {
+        latestOpponentScore = score;
     }
 
     private GameWorld createGameWorld() {
@@ -79,6 +93,7 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
         ImageManager.init(getContext());
         if (world == null) {
             world = createGameWorld();
+            world.setFixedBackground(onlineScoreListener != null);
         }
         running = true;
         renderThread = new Thread(this, "aircraft-war-render");
@@ -131,11 +146,18 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
 
             synchronized (activeWorld) {
                 activeWorld.update(deltaSeconds);
+                activeWorld.updateOpponentScore(latestOpponentScore);
+            }
+
+            int currentScore = activeWorld.getScore();
+            if (onlineScoreListener != null && currentScore != lastReportedScore) {
+                lastReportedScore = currentScore;
+                post(() -> onlineScoreListener.accept(currentScore));
             }
 
             if (!gameOverNotified && activeWorld.isGameOver()) {
                 gameOverNotified = true;
-                final int score = activeWorld.getScore();
+                final int score = currentScore;
                 final String gameDifficulty = activeWorld.getDifficulty();
 
                 post(() -> {

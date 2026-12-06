@@ -37,4 +37,41 @@
             android:textColor="#ECF8FF"
             android:textSize="17sp" />
     </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/match_server_settings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@id/match_server_address"
+            android:text="@string/match_server_address_label"
+            android:textColor="#ECF8FF"
+            android:textSize="17sp" />
+
+        <EditText
+            android:id="@+id/match_server_address"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:backgroundTint="#64E6FA"
+            android:hint="@string/match_server_address_hint"
+            android:inputType="textNoSuggestions"
+            android:selectAllOnFocus="true"
+            android:singleLine="true"
+            android:textColor="#ECF8FF"
+            android:textColorHint="#9AAFCA"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/match_server_address_help"
+            android:textColor="#9AAFCA"
+            android:textSize="14sp" />
+    </LinearLayout>
 </LinearLayout>

@@ -1,0 +1,7 @@
+<resources>
+    <dimen name="menu_section_gap">24dp</dimen>
+    <dimen name="menu_bottom_padding">24dp</dimen>
+    <style name="MenuTitlePosition">
+        <item name="layout_constraintVertical_bias">0.76</item>
+    </style>
+</resources>
