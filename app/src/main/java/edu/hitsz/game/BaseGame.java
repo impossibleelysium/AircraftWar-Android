@@ -24,6 +24,7 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     }
 
     private volatile boolean running;
+    private volatile boolean paused = false;
     private Thread renderThread;
 
     private GameWorld world;
@@ -46,6 +47,23 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     /** 主线程接收最新的对手分数，由绘制线程在下一帧读取。 */
     public void setOpponentScore(int score) {
         latestOpponentScore = score;
+    }
+
+    /** 打开设置面板时暂停世界更新，画面保持最后一帧。 */
+    public void setPaused(boolean value) {
+        paused = value;
+    }
+
+    /** 清空当前局，从满血重新开始。 */
+    public void restartGame() {
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return;
+        }
+        synchronized (activeWorld) {
+            activeWorld.reset();
+        }
+        gameOverNotified = false;
     }
 
     private GameWorld createGameWorld() {
@@ -93,7 +111,6 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
         ImageManager.init(getContext());
         if (world == null) {
             world = createGameWorld();
-            world.setFixedBackground(onlineScoreListener != null);
         }
         running = true;
         renderThread = new Thread(this, "aircraft-war-render");
@@ -144,29 +161,30 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
                     (frameStartNanos - lastFrameNanos) / 1_000_000_000f;
             lastFrameNanos = frameStartNanos;
 
-            synchronized (activeWorld) {
-                activeWorld.update(deltaSeconds);
-                activeWorld.updateOpponentScore(latestOpponentScore);
+            if (!paused) {
+                synchronized (activeWorld) {
+                    activeWorld.update(deltaSeconds);
+                    activeWorld.updateOpponentScore(latestOpponentScore);
+                }
+
+                int currentScore = activeWorld.getScore();
+                if (onlineScoreListener != null && currentScore != lastReportedScore) {
+                    lastReportedScore = currentScore;
+                    post(() -> onlineScoreListener.accept(currentScore));
+                }
+
+                if (!gameOverNotified && activeWorld.isGameOver()) {
+                    gameOverNotified = true;
+                    final int score = activeWorld.getScore();
+                    final String gameDifficulty = activeWorld.getDifficulty();
+
+                    post(() -> {
+                        if (gameOverListener != null) {
+                            gameOverListener.onGameOver(score, gameDifficulty);
+                        }
+                    });
+                }
             }
-
-            int currentScore = activeWorld.getScore();
-            if (onlineScoreListener != null && currentScore != lastReportedScore) {
-                lastReportedScore = currentScore;
-                post(() -> onlineScoreListener.accept(currentScore));
-            }
-
-            if (!gameOverNotified && activeWorld.isGameOver()) {
-                gameOverNotified = true;
-                final int score = currentScore;
-                final String gameDifficulty = activeWorld.getDifficulty();
-
-                post(() -> {
-                    if (gameOverListener != null) {
-                        gameOverListener.onGameOver(score, gameDifficulty);
-                    }
-                });
-            }
-
             Canvas canvas = holder.lockCanvas();
             if (canvas != null) {
                 try {

@@ -5,12 +5,16 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
+
+import androidx.core.content.res.ResourcesCompat;
 
 import java.util.Arrays;
 import java.util.ArrayList;
@@ -18,6 +22,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -102,6 +107,11 @@ public abstract class GameWorld {
     private final Paint heartStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint buffPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bossBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Shader bossBarGradient;
+    private final Path bossBarPath = new Path();
+    private final Path bossFillPath = new Path();
+    private Typeface bossPercentTypeface;
     private final Path heartPath = new Path();
     private final Random random = new Random();
     private float accumulator = 0f;
@@ -110,6 +120,16 @@ public abstract class GameWorld {
     private int opponentScore = NO_OPPONENT_SCORE;
     private float opponentScorePulseTime;
     private float bossFlashTime = 0f;
+
+    // Boss 血条状态
+    private float bossBarAlpha = 0f;
+    private float bossHpRatio = 0f;
+    private float bossHpShown = 0f;
+    private float bossBarFlashTime = 0f;
+    private int bossLastHp = -1;
+    private int bossHpNow = 0;
+    private int bossHpMax = 1;
+    private float bossDamageHold = 0f;
     private final List<BuffTimer> activeBuffs = new ArrayList<>();
     private final List<FloatingScore> floatingScores = new ArrayList<>();
 
@@ -120,6 +140,17 @@ public abstract class GameWorld {
     private static final int BUFF_SCATTER = 1;
     private static final int BUFF_CIRCLE = 2;
     private static final int BUFF_FREEZE = 3;
+
+    private static final float BOSS_BAR_HEIGHT = 7f;
+    private static final float BOSS_BAR_WIDTH_RATIO = 4f / 9f;
+    private static final float BOSS_BAR_RIGHT_MARGIN = 16f;
+    private static final float BOSS_BAR_BOTTOM_MARGIN = 52f;
+    private static final int BOSS_BAR_CELLS = 4;
+    private static final float BOSS_BAR_SLANT = 6f;
+    private static final float BOSS_BAR_DAMAGE_HOLD = 1f;
+    private static final float BOSS_BAR_FADE_SPEED = 9f;
+    private static final float BOSS_BAR_DRAIN_SPEED = 0.5f;
+    private static final float BOSS_BAR_FLASH_TIME = 0.18f;
 
     protected GameWorld(Context context, String difficulty) {
         this.context = context.getApplicationContext();
@@ -135,6 +166,14 @@ public abstract class GameWorld {
 
         backgroundImage = ImageManager.getBackgroundByDifficulty(difficulty);
         paint.setFilterBitmap(true);
+        bossPercentTypeface = ResourcesCompat.getFont(
+                this.context, R.font.mgs_metalgear);
+        bossBarGradient = new LinearGradient(
+                GameConfig.WINDOW_WIDTH - BOSS_BAR_RIGHT_MARGIN
+                        - GameConfig.WINDOW_WIDTH * BOSS_BAR_WIDTH_RATIO, 0f,
+                GameConfig.WINDOW_WIDTH - BOSS_BAR_RIGHT_MARGIN, 0f,
+                0xFFFFD54F, 0xFFFFA000,
+                Shader.TileMode.CLAMP);
         initSettings();
 
         MySoundPool.init(this.context);
@@ -196,6 +235,8 @@ public abstract class GameWorld {
     }
 
     private void updateEffects(float deltaSeconds) {
+        updateBossBar(deltaSeconds);
+
         if (scorePulseTime > 0f) {
             scorePulseTime = Math.max(0f, scorePulseTime - deltaSeconds);
         }
@@ -220,6 +261,183 @@ public abstract class GameWorld {
                 iterator.remove();
             }
         }
+    }
+
+    // ================= Boss 血条 =================
+
+    private void updateBossBar(float deltaSeconds) {
+        BossEnemy boss = findBoss();
+
+        if (boss != null) {
+            if (bossLastHp < 0) {
+                // 新 Boss 出现，血条从满格开始
+                bossHpShown = 1f;
+            } else if (boss.getHp() < bossLastHp) {
+                bossBarFlashTime = BOSS_BAR_FLASH_TIME;
+                // 刚受到的伤害，红色残段先保留一秒
+                bossDamageHold = BOSS_BAR_DAMAGE_HOLD;
+            }
+            bossLastHp = boss.getHp();
+
+            int maxHp = Math.max(1, boss.getMaxHp());
+            bossHpMax = maxHp;
+            bossHpNow = Math.max(0, boss.getHp());
+            bossHpRatio = Math.max(0f, Math.min(1f,
+                    bossHpNow / (float) maxHp));
+
+            if (bossHpShown < bossHpRatio) {
+                bossHpShown = bossHpRatio;
+            }
+            if (bossDamageHold > 0f) {
+                bossDamageHold = Math.max(0f,
+                        bossDamageHold - deltaSeconds);
+            } else {
+                // 一秒后红色残段快速收掉
+                bossHpShown = Math.max(bossHpRatio,
+                        bossHpShown - BOSS_BAR_DRAIN_SPEED * 5f * deltaSeconds);
+            }
+        } else {
+            // Boss 被击毁：血条快速抽干，再整体淡出
+            bossHpRatio = Math.max(0f,
+                    bossHpRatio - BOSS_BAR_DRAIN_SPEED * 7f * deltaSeconds);
+            bossHpShown = Math.max(0f,
+                    bossHpShown - BOSS_BAR_DRAIN_SPEED * 2f * deltaSeconds);
+            bossDamageHold = 0f;
+        }
+
+        float targetAlpha = boss != null ? 1f : 0f;
+        bossBarAlpha += (targetAlpha - bossBarAlpha)
+                * Math.min(1f, BOSS_BAR_FADE_SPEED * deltaSeconds);
+
+        if (bossBarAlpha < 0.02f) {
+            bossBarAlpha = 0f;
+            bossHpRatio = 0f;
+            bossHpShown = 0f;
+            bossLastHp = -1;
+        }
+
+        bossBarFlashTime = Math.max(0f,
+                bossBarFlashTime - deltaSeconds);
+    }
+
+    private BossEnemy findBoss() {
+        for (EnemyAircraft enemy : enemyAircrafts) {
+            if (enemy instanceof BossEnemy && !enemy.notValid()) {
+                return (BossEnemy) enemy;
+            }
+        }
+        return null;
+    }
+
+    private void drawBossHealthBar(Canvas canvas) {
+        if (bossBarAlpha <= 0.01f) {
+            return;
+        }
+
+        float alpha = Math.min(1f, bossBarAlpha);
+        float width = GameConfig.WINDOW_WIDTH * BOSS_BAR_WIDTH_RATIO;
+        float left = GameConfig.WINDOW_WIDTH - BOSS_BAR_RIGHT_MARGIN - width;
+        float bottom = GameConfig.WINDOW_HEIGHT - BOSS_BAR_BOTTOM_MARGIN;
+        float top = bottom - BOSS_BAR_HEIGHT;
+        float slant = BOSS_BAR_SLANT;
+
+        buildBossBarPath(left, top, bottom, width, slant);
+
+        drawBossPercent(canvas, left, top - 8f, alpha);
+
+        // 空槽
+        bossBarPaint.setStyle(Paint.Style.FILL);
+        bossBarPaint.setColor(fadeColor(0xD9000000, alpha));
+        canvas.drawPath(bossBarPath, bossBarPaint);
+
+        float shown = Math.max(0f, Math.min(1f, bossHpShown));
+        float ratio = Math.max(0f, Math.min(1f, bossHpRatio));
+
+        // 一秒内受到的伤害：红色
+        if (shown > ratio + 0.001f) {
+            buildBossFillPath(left, top, bottom, width, slant,
+                    ratio, shown);
+            bossBarPaint.setColor(fadeColor(0xFFFF3D00, alpha));
+            canvas.drawPath(bossFillPath, bossBarPaint);
+        }
+
+        // 当前血量
+        if (ratio > 0.002f) {
+            buildBossFillPath(left, top, bottom, width, slant,
+                    0f, ratio);
+            bossBarPaint.setShader(bossBarGradient);
+            bossBarPaint.setAlpha((int) (255f * alpha));
+            canvas.drawPath(bossFillPath, bossBarPaint);
+            bossBarPaint.setShader(null);
+            bossBarPaint.setAlpha(255);
+        }
+
+        // 斜向分割线
+        bossBarPaint.setStyle(Paint.Style.STROKE);
+        bossBarPaint.setStrokeWidth(1f);
+        bossBarPaint.setColor(fadeColor(0x59000000, alpha));
+        canvas.save();
+        canvas.clipPath(bossBarPath);
+        for (int i = 1; i < BOSS_BAR_CELLS; i++) {
+            float f = i / (float) BOSS_BAR_CELLS;
+            float topX = left + slant + (width - slant) * f;
+            float bottomX = left + (width - slant) * f;
+            canvas.drawLine(topX, top, bottomX, bottom, bossBarPaint);
+        }
+        canvas.restore();
+
+        // 外框
+        bossBarPaint.setStrokeWidth(1.2f);
+        bossBarPaint.setColor(fadeColor(0xB3CFE8FF, alpha));
+        canvas.drawPath(bossBarPath, bossBarPaint);
+        bossBarPaint.setStyle(Paint.Style.FILL);
+    }
+
+    /** 整条血条是平行四边形，内部用斜线分格。 */
+    private void buildBossBarPath(float left, float top, float bottom,
+                                  float width, float slant) {
+        bossBarPath.reset();
+        bossBarPath.moveTo(left + slant, top);
+        bossBarPath.lineTo(left + width, top);
+        bossBarPath.lineTo(left + width - slant, bottom);
+        bossBarPath.lineTo(left, bottom);
+        bossBarPath.close();
+    }
+
+    /** 从 from 到 to 的一段，两端都是斜边。 */
+    private void buildBossFillPath(float left, float top, float bottom,
+                                   float width, float slant,
+                                   float from, float to) {
+        float usable = width - slant;
+        bossFillPath.reset();
+        bossFillPath.moveTo(left + slant + usable * from, top);
+        bossFillPath.lineTo(left + slant + usable * to, top);
+        bossFillPath.lineTo(left + usable * to, bottom);
+        bossFillPath.lineTo(left + usable * from, bottom);
+        bossFillPath.close();
+    }
+
+    /** 百分比：粗斜体、金色描黑边，参照灾厄截图。 */
+    private void drawBossPercent(Canvas canvas, float x, float y,
+                                 float alpha) {
+        String text = String.format(Locale.US, "%.1f%%",
+                bossHpRatio * 100f);
+        Typeface pixels = bossPercentTypeface != null
+                ? bossPercentTypeface
+                : Typeface.create("monospace", Typeface.BOLD);
+
+        bossBarPaint.setTypeface(pixels);
+        bossBarPaint.setTextSize(14f);
+        bossBarPaint.setTextAlign(Paint.Align.LEFT);
+
+        bossBarPaint.setStyle(Paint.Style.FILL);
+        bossBarPaint.setColor(fadeColor(0xFFFFCF2E, alpha));
+        canvas.drawText(text, x, y, bossBarPaint);
+    }
+
+    private int fadeColor(int color, float factor) {
+        int alpha = (int) (((color >>> 24) & 0xFF) * factor);
+        return (color & 0x00FFFFFF) | (alpha << 24);
     }
 
     private void addScore(int points, float x, float y, boolean boss) {
@@ -567,6 +785,7 @@ public abstract class GameWorld {
         }
         drawHealthBar(canvas);
         drawBuffTimers(canvas);
+        drawBossHealthBar(canvas);
 
     }
 
@@ -575,8 +794,8 @@ public abstract class GameWorld {
         int hp = Math.max(0, heroAircraft.getHp());
 
         final int heartCount = 10;
-        final float heartSize = 18f;
-        final float gap = 3f;
+        final float heartSize = 24f;
+        final float gap = 4f;
         final float top = 10f;
         final float startX = 12f;
         final int hpPerHeart = Math.max(1,
@@ -600,7 +819,7 @@ public abstract class GameWorld {
         }
 
         paint.setColor(Color.WHITE);
-        paint.setTextSize(12);
+        paint.setTextSize(16);
         paint.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(hp + " / " + maxHp,
                 12f,
@@ -834,7 +1053,7 @@ public abstract class GameWorld {
         }
 
         float baseX = 34f;
-        float cy = 112f;
+        float cy = 82f;
         float radius = 18f;
         float spacing = 54f;
 
@@ -976,6 +1195,11 @@ public abstract class GameWorld {
         opponentScore = NO_OPPONENT_SCORE;
         opponentScorePulseTime = 0f;
         bossFlashTime = 0f;
+        bossBarAlpha = 0f;
+        bossHpRatio = 0f;
+        bossHpShown = 0f;
+        bossBarFlashTime = 0f;
+        bossLastHp = -1;
         activeBuffs.clear();
         floatingScores.clear();
 
