@@ -156,9 +156,10 @@ public final class OnlineBattleView extends FrameLayout
 
     /** 更新对手比分，等待服务端结算时显示提示，收到最终结果后隐藏。 */
     @Override
-    public void onBattleStatusChanged(int opponentScore, boolean waitingForResult) {
+    public void onBattleStatusChanged(int opponentScore, boolean waitingForResult, boolean opponentLeft) {
         if (battleSurface != null) {
             battleSurface.setOpponentScore(opponentScore);
+            battleSurface.setOpponentLeft(opponentLeft);
         }
         int visibility = waitingForResult ? VISIBLE : GONE;
         if (resultWaitingText.getVisibility() == visibility) {

@@ -3,24 +3,28 @@ package edu.hitsz;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
-import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.TextUtils;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
-import android.util.TypedValue;
+import android.text.style.StyleSpan;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -50,6 +54,8 @@ public class GameActivity extends AppCompatActivity
     private OnlineMatchCoordinator matchCoordinator;
     private OnlineBattleView onlineMatchScreen;
     private BaseGame baseGame;
+    private ImageButton settingsButton;
+    private AlertDialog settingsDialog;
 
     // ==================== 页面生命周期与全屏显示 ====================
 
@@ -111,7 +117,7 @@ public class GameActivity extends AppCompatActivity
         );
     }
 
-    // ==================== 单机游戏与局内暂停设置 ====================
+    // ==================== 单机开局与共用局内设置 ====================
 
     /** 单机直接加载游戏画布，并在本机结束时显示结算。 */
     private void startSinglePlayerGame(String difficulty) {
@@ -123,7 +129,13 @@ public class GameActivity extends AppCompatActivity
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        ImageButton settingsButton = new ImageButton(this);
+        addSettingsButton(root);
+        setContentView(root);
+    }
+
+    /** 在单机和联机的画布上放置同一个设置入口。 */
+    private void addSettingsButton(FrameLayout root) {
+        settingsButton = new ImageButton(this);
         settingsButton.setImageResource(R.drawable.menu_settings_icon);
         settingsButton.setBackgroundColor(Color.TRANSPARENT);
         settingsButton.setAlpha(0.85f);
@@ -135,31 +147,45 @@ public class GameActivity extends AppCompatActivity
                 dp(40), dp(40), Gravity.BOTTOM | Gravity.START);
         buttonParams.setMargins(dp(10), 0, 0, dp(10));
         root.addView(settingsButton, buttonParams);
-
-        setContentView(root);
     }
 
-    /** 局内设置：音乐、音效开关，以及返回主页 / 重新开始。 */
+    /** 打开局内设置时暂停本机，联机连接继续接收消息。 */
     private void showSettingsDialog() {
-        baseGame.setPaused(true);
+        if (baseGame == null || settingsDialog != null) {
+            return;
+        }
+        BaseGame pausedGame = baseGame;
+        pausedGame.setPaused(true);
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(8), dp(24), 0);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        int buttonGap = dp(12);
+        panel.setPadding(dp(24), dp(16), dp(24), 3 * buttonGap);
+
+        TextView title = new TextView(this);
+        title.setText("设置");
+        title.setTextSize(24f);
+        title.setTextColor(0xFFEDF8FF);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setBackgroundResource(R.drawable.game_settings_secondary);
+        title.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(dp(112), dp(48));
+        titleParams.gravity = Gravity.START;
+        titleParams.bottomMargin = dp(10);
+        panel.addView(title, titleParams);
 
         SwitchCompat musicSwitch = new SwitchCompat(this);
         musicSwitch.setText("音乐");
-        musicSwitch.setTextColor(Color.WHITE);
         musicSwitch.setChecked(pref(EXTRA_MUSIC_ENABLED));
         musicSwitch.setOnCheckedChangeListener((button, checked) -> {
             prefs().edit().putBoolean(EXTRA_MUSIC_ENABLED, checked).apply();
             MyMediaPlayer.setMuted(!checked);
         });
-        panel.addView(musicSwitch);
 
         SwitchCompat soundSwitch = new SwitchCompat(this);
         soundSwitch.setText("音效");
-        soundSwitch.setTextColor(Color.WHITE);
         soundSwitch.setChecked(pref(EXTRA_SOUND_EFFECTS_ENABLED));
         soundSwitch.setOnCheckedChangeListener((button, checked) -> {
             soundEffectsEnabled = checked;
@@ -168,77 +194,101 @@ public class GameActivity extends AppCompatActivity
             MySoundPool.setMuted(!checked);
             SoundEffectUtils.apply(panel, checked);
         });
-        panel.addView(soundSwitch);
 
         for (SwitchCompat toggle : new SwitchCompat[]{
                 musicSwitch, soundSwitch}) {
+            toggle.setTextColor(0xFFEDF8FF);
+            toggle.setTextSize(19f);
+            toggle.setMinHeight(dp(48));
+            toggle.setMinWidth(dp(124));
+            toggle.setSwitchPadding(dp(28));
             toggle.setThumbTintList(
-                    ColorStateList.valueOf(0xFF64E6FA));
-            toggle.setTrackTintList(
-                    ColorStateList.valueOf(0x8064E6FA));
+                    new ColorStateList(
+                            new int[][]{new int[]{android.R.attr.state_checked}, new int[0]},
+                            new int[]{0xFFD5F9FF, 0xFFB3C6E2}));
+            toggle.setTrackTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[0]},
+                    new int[]{0xFF338CB3, 0xFF354C72}));
+            panel.addView(toggle, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+
+        android.view.View divider = new android.view.View(this);
+        divider.setBackgroundColor(0xFF345B86);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(208), dp(1));
+        dividerParams.topMargin = dp(12);
+        panel.addView(divider, dividerParams);
 
         MaterialButton continueButton = new MaterialButton(this);
         continueButton.setText("继续游戏");
         MaterialButton restartButton = new MaterialButton(this);
-        restartButton.setText("重新开始");
+        restartButton.setText("再来一局");
         MaterialButton homeButton = new MaterialButton(this);
         homeButton.setText("返回主页");
         for (MaterialButton button : new MaterialButton[]{
                 continueButton, restartButton, homeButton}) {
-            button.setBackgroundTintList(
-                    ColorStateList.valueOf(0xFF1F5E86));
-            button.setTextColor(Color.WHITE);
+            boolean primary = button == continueButton;
+            button.setBackgroundTintList(null);
+            button.setTextColor(0xFFEDF8FF);
+            button.setTextSize(19f);
+            button.setTypeface(null, android.graphics.Typeface.BOLD);
+            button.setInsetTop(0);
+            button.setInsetBottom(0);
+            button.setBackgroundResource(primary ? R.drawable.menu_start : R.drawable.game_settings_secondary);
+            button.setMinHeight(dp(primary ? 56 : 52));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    dp(208), LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.topMargin = primary ? dp(16) : buttonGap;
+            panel.addView(button, params);
         }
 
-        LinearLayout.LayoutParams firstButtonParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        firstButtonParams.topMargin = dp(16);
-        panel.addView(continueButton, firstButtonParams);
-
-        LinearLayout.LayoutParams buttonParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        buttonParams.topMargin = dp(8);
-        panel.addView(restartButton, buttonParams);
-
-        LinearLayout.LayoutParams lastButtonParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        lastButtonParams.topMargin = dp(8);
-        panel.addView(homeButton, lastButtonParams);
-
-        AlertDialog dialog = new MaterialAlertDialogBuilder(
-                this, R.style.MenuDialog)
-                .setTitle("设置")
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.MenuDialog)
+                .setBackground(androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                        this, R.drawable.game_settings_panel))
                 .setView(panel)
                 .create();
-        dialog.setOnDismissListener(
-                ignored -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        baseGame.setPaused(false);
-                    }
-                });
+        settingsDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (settingsDialog == dialog) {
+                settingsDialog = null;
+                if (baseGame == pausedGame && !isFinishing() && !isDestroyed()) {
+                    pausedGame.setPaused(false);
+                }
+            }
+        });
 
         continueButton.setOnClickListener(view -> dialog.dismiss());
 
         restartButton.setOnClickListener(view -> {
-            baseGame.restartGame();
-            dialog.dismiss();
+            if (matchCoordinator == null) {
+                pausedGame.restartGame();
+                dialog.dismiss();
+            } else {
+                replayOnlineMatch();
+            }
         });
 
         homeButton.setOnClickListener(view -> {
+            if (matchCoordinator != null) {
+                matchCoordinator.quitMatch();
+            }
+            closeSettingsWithoutResuming();
             goHome();
-            dialog.dismiss();
         });
 
         dialog.show();
         SoundEffectUtils.apply(dialog.getWindow().getDecorView(),
                 pref(EXTRA_SOUND_EFFECTS_ENABLED));
+    }
+
+    /** 切换画面或进入结算时，关闭设置且保留当前暂停状态。 */
+    private void closeSettingsWithoutResuming() {
+        if (settingsDialog != null) {
+            AlertDialog dialog = settingsDialog;
+            settingsDialog = null;
+            dialog.dismiss();
+        }
     }
 
     private void goHome() {
@@ -261,6 +311,17 @@ public class GameActivity extends AppCompatActivity
         matchCoordinator.startSearch();
     }
 
+    /** 主动退出旧对局并用原来的难度和服务器重新匹配。 */
+    private void replayOnlineMatch() {
+        matchCoordinator.quitMatch();
+        closeSettingsWithoutResuming();
+        baseGame = null;
+        settingsButton = null;
+        MyMediaPlayer.stopBgm();
+        openOnlineMatch(getIntent().getStringExtra(EXTRA_DIFFICULTY),
+                getIntent().getStringExtra(EXTRA_MATCH_SERVER_HOST));
+    }
+
     /** 玩家取消匹配时关闭会话、停止重试，并退出当前页面。 */
     private void cancelOnlineMatch() {
         matchCoordinator.close();
@@ -270,15 +331,24 @@ public class GameActivity extends AppCompatActivity
     /** 会话确认同难度匹配成功后，创建游戏画布并绑定本机比分和结束上报。 */
     @Override
     public void onMatchStarted(String difficulty) {
-        BaseGame baseGame = new BaseGame(this, difficulty);
-        baseGame.setOnlineScoreListener(matchCoordinator::sendScore);
-        baseGame.setOnGameOverListener((score, mode) -> matchCoordinator.finishGame(score));
-        onlineMatchScreen.showBattleSurface(baseGame);
+        BaseGame round = new BaseGame(this, difficulty);
+        OnlineMatchCoordinator coordinator = matchCoordinator;
+        baseGame = round;
+        round.setOnlineScoreListener(coordinator::sendScore);
+        round.setOnGameOverListener((score, mode) -> {
+            if (baseGame == round && !isFinishing() && !isDestroyed()) {
+                coordinator.finishGame(score);
+            }
+        });
+        onlineMatchScreen.showBattleSurface(round);
+        addSettingsButton(onlineMatchScreen);
     }
 
     /** 服务端确认双方都结束后，显示最终比分和本机成绩的保存弹窗。 */
     @Override
     public void onMatchResult(int score, int finalOpponentScore, String difficulty) {
+        settingsButton.setVisibility(ImageButton.GONE);
+        closeSettingsWithoutResuming();
         int outcome = Integer.compare(score, finalOpponentScore);
         int titleRes;
         int titleColor;
@@ -292,64 +362,66 @@ public class GameActivity extends AppCompatActivity
             titleRes = R.string.match_result_draw;
             titleColor = 0xFFECFDFF;
         }
-        SpannableString title = new SpannableString(getString(titleRes));
-        title.setSpan(new ForegroundColorSpan(titleColor),
-                0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        showGameOverDialog(score, difficulty, finalOpponentScore, titleRes, titleColor, false);
+    }
 
-        CharSequence message = TextUtils.concat(
-                formatMatchScore(R.string.game_result_score, score, outcome > 0),
-                "\n",
-                formatMatchScore(R.string.match_result_opponent_score, finalOpponentScore, outcome < 0));
-        showGameOverDialog(score, difficulty, R.style.OnlineMatchResultDialog, title, message);
+    /** 对手退出后保存本机成绩，弹窗关闭后仍可重开或返回。 */
+    @Override
+    public void onMatchFinishedAfterOpponentLeft(int score, String difficulty) {
+        closeSettingsWithoutResuming();
+        showGameOverDialog(score, difficulty, null, R.string.game_result_title, 0xFFECFDFF, true);
     }
 
     /** 对局开场后连接意外断开时，提示玩家并退出当前页面。 */
     @Override
     public void onMatchDisconnected() {
+        closeSettingsWithoutResuming();
         Toast.makeText(this, R.string.match_disconnected, Toast.LENGTH_LONG).show();
         finish();
     }
 
     // ==================== 结算弹窗、比分样式与排行榜 ====================
 
-    /** 单机结束时使用普通标题，并复用成绩保存弹窗。 */
+    /** 单机结束时显示本局成绩。 */
     private void showGameOverDialog(int score, String difficulty) {
-        showGameOverDialog(score, difficulty, R.style.MenuDialog, "游戏结束",
-                getString(R.string.game_result_score, score));
+        showGameOverDialog(score, difficulty, null, R.string.game_result_title, 0xFFECFDFF, false);
     }
 
-    /** 展示本局结果，按当前难度把本机成绩保存到 SQLite 排行榜。 */
-    private void showGameOverDialog(int score, String difficulty, int dialogTheme, CharSequence title,
-                                    CharSequence message) {
-        EditText input = new EditText(this);
-        input.setHint("请输入玩家名字");
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-        input.setTextSize(16);
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(0xFF9AAFCA);
-        input.setBackgroundTintList(
-                ColorStateList.valueOf(0xFF64E6FA));
+    /** 统一展示单机、正常联机和对手退出后的结算。 */
+    private void showGameOverDialog(int score, String difficulty, Integer opponentScore,
+                                    int titleRes, int titleColor, boolean opponentLeft) {
+        View panel = getLayoutInflater().inflate(R.layout.game_result_dialog, null);
+        TextView title = panel.findViewById(R.id.result_title);
+        title.setText(titleRes);
+        title.setTextColor(titleColor);
 
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(48, 16, 48, 0);
-        container.addView(input, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView localScore = panel.findViewById(R.id.result_local_score);
+        localScore.setText(formatMatchScore(R.string.game_result_score, score,
+                opponentScore == null || score > opponentScore));
+        if (opponentScore != null) {
+            TextView rivalScore = panel.findViewById(R.id.result_opponent_score);
+            rivalScore.setText(formatMatchScore(R.string.match_result_opponent_score,
+                    opponentScore, opponentScore > score));
+            rivalScore.setVisibility(View.VISIBLE);
+        }
+        if (opponentLeft) {
+            panel.findViewById(R.id.result_opponent_left).setVisibility(View.VISIBLE);
+        }
 
-        AlertDialog alertDialog = new MaterialAlertDialogBuilder(this, dialogTheme)
-                .setTitle(title)
-                .setMessage(message)
-                .setView(container)
-                .setCancelable(false)
-                .setPositiveButton("保存并查看排行榜", (dialog, which) ->
-                        saveScoreAndOpenRanking(score, difficulty, input.getText().toString().trim()))
-                .show();
-
-        SoundEffectUtils.apply(
-                alertDialog.getWindow().getDecorView(),
-                soundEffectsEnabled);
+        EditText input = panel.findViewById(R.id.result_player_name);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.MenuDialog)
+                .setBackground(AppCompatResources.getDrawable(this, R.drawable.game_settings_panel))
+                .setView(panel)
+                .setCancelable(opponentLeft)
+                .create();
+        panel.findViewById(R.id.result_save).setOnClickListener(view -> {
+            saveScoreAndOpenRanking(score, difficulty, input.getText().toString().trim());
+            dialog.dismiss();
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        dialog.show();
+        SoundEffectUtils.apply(dialog.getWindow().getDecorView(), soundEffectsEnabled);
     }
 
     /** 保存本机成绩并进入对应难度的排行榜。 */
@@ -363,15 +435,20 @@ public class GameActivity extends AppCompatActivity
         finish();
     }
 
-    /** 高分行使用浅金色，比普通比分行大 2sp。 */
+    /** 比分数字比标签更大，高分使用金色。 */
     private CharSequence formatMatchScore(int labelRes, int score, boolean higherScore) {
         SpannableString row = new SpannableString(getString(labelRes, score));
-        int color = higherScore ? 0xFFFFE19A : 0xFFC1D3E4;
-        float sizeSp = higherScore ? 18f : 16f;
-        int sizePx = Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, sizeSp, getResources().getDisplayMetrics()));
-        row.setSpan(new ForegroundColorSpan(color), 0, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        row.setSpan(new AbsoluteSizeSpan(sizePx), 0, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // 两条比分资源都以 %1$d 结尾，数字部分单独应用字号和颜色。
+        int numberStart = row.length() - Integer.toString(score).length();
+        int numberColor = higherScore ? 0xFFFFE19A : 0xFFD8E8FA;
+        row.setSpan(new ForegroundColorSpan(numberColor), numberStart, row.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int numberSize = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                higherScore ? 27f : 23f, getResources().getDisplayMetrics()));
+        row.setSpan(new AbsoluteSizeSpan(numberSize), numberStart, row.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        row.setSpan(new StyleSpan(Typeface.BOLD), numberStart, row.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return row;
     }
 

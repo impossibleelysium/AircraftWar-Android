@@ -16,12 +16,16 @@
     <string name="your_score_label">你的得分</string>
     <string name="opponent_score_label">对手得分</string>
     <string name="match_final_waiting">本局已结束，等待对手完成</string>
+    <string name="match_opponent_left">对手已退出当前对局</string>
     <string name="match_result_win">胜利！</string>
     <string name="match_result_loss">失败！</string>
     <string name="match_result_draw">平局！</string>
     <string name="match_result_opponent_score">对手得分：%1$d</string>
     <string name="game_over_title">游戏结束</string>
     <string name="game_result_score">本局得分：%1$d</string>
+    <string name="game_result_title">游戏结束</string>
+    <string name="game_result_player_name">请输入玩家名字</string>
+    <string name="game_result_save">保存并查看排行榜</string>
     <string name="app_name">AircraftWar</string>
     <string name="choose_difficulty">请选择游戏难度</string>
     <string name="difficulty_easy">简单模式</string>

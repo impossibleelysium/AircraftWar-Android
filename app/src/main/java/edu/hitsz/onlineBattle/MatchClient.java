@@ -64,8 +64,11 @@ final class MatchClient {
             listener.onMessageReceived(firstResponse);
 
             String message;
-            while (!closedByApp && (message = reader.readLine()) != null) {
-                listener.onMessageReceived(message);
+            // 主动退出时由发送线程在刷新 QUIT 后关闭 Socket。
+            while ((message = reader.readLine()) != null) {
+                if (!closedByApp) {
+                    listener.onMessageReceived(message);
+                }
             }
         } catch (IOException e) {
             if (!closedByApp) {
@@ -101,6 +104,29 @@ final class MatchClient {
         output.write(message);
         output.newLine();
         output.flush();
+    }
+
+    /** 发送退出消息后关闭连接，已排队的消息仍按顺序发送。 */
+    synchronized void quitAndClose() {
+        if (closedByApp) {
+            return;
+        }
+        BufferedWriter output = writer;
+        if (output == null) {
+            close();
+            return;
+        }
+        closedByApp = true;
+        sender.execute(() -> {
+            try {
+                writeLine(output, "QUIT");
+            } catch (IOException e) {
+                Log.w("MatchClient", "发送退出消息失败", e);
+            } finally {
+                disconnectSocket();
+            }
+        });
+        sender.shutdown();
     }
 
     /** 主动关闭连接，并让阻塞中的读取退出。 */

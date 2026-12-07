@@ -17,7 +17,7 @@
         android:shadowColor="#A008BCFF"
         android:shadowRadius="3"
         android:textColor="#ECFDFF"
-        android:textSize="18sp"
+        android:textSize="22sp"
         android:textStyle="bold" />
 
     <androidx.appcompat.widget.AppCompatButton

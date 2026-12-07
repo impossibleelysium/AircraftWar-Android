@@ -16,8 +16,8 @@ public final class OnlineMatchCoordinator implements AutoCloseable {
         /** 正在连接、等待同难度对手、重连或连接失败时触发。 */
         void onSearchStateChanged(SearchState state, String difficulty);
 
-        /** 提供对手比分，以及本机是否正在等待服务端结算。 */
-        void onBattleStatusChanged(int opponentScore, boolean waitingForResult);
+        /** 提供对手比分、等待结算和对手退出状态。 */
+        void onBattleStatusChanged(int opponentScore, boolean waitingForResult, boolean opponentLeft);
     }
 
     /** 在主线程接收开局、完成结算和意外断开事件。 */
@@ -27,6 +27,9 @@ public final class OnlineMatchCoordinator implements AutoCloseable {
 
         /** 收到有效 RESULT 后触发，两个分数依次为本机和对手。 */
         void onMatchResult(int score, int finalOpponentScore, String difficulty);
+
+        /** 对手退出后，本机结束时交付本机成绩。 */
+        void onMatchFinishedAfterOpponentLeft(int score, String difficulty);
 
         /** 对局开始后连接意外断开时触发。 */
         void onMatchDisconnected();
@@ -43,7 +46,8 @@ public final class OnlineMatchCoordinator implements AutoCloseable {
     private int connectionId;
     private boolean waiting;
     private boolean started;
-    private boolean finishedLocally;
+    private Integer localFinalScore;
+    private boolean opponentLeft;
     private boolean waitingForResult;
     private int opponentScore;
     private boolean closed;
@@ -144,13 +148,21 @@ public final class OnlineMatchCoordinator implements AutoCloseable {
 
     private void receiveGameMessage(String[] fields) {
         try {
-            if ("SCORE".equals(fields[0]) && fields.length == 2) {
+            if (fields.length == 1 && "QUIT".equals(fields[0])) {
+                opponentLeft = true;
+                // 旧房间已结束。作废连接编号，忽略紧随 QUIT 到来的断线回调。
+                close();
+                notifyBattleStatusChanged();
+                if (localFinalScore != null) {
+                    matchEventListener.onMatchFinishedAfterOpponentLeft(localFinalScore, difficulty);
+                }
+            } else if ("SCORE".equals(fields[0]) && fields.length == 2) {
                 opponentScore = Integer.parseInt(fields[1]);
                 notifyBattleStatusChanged();
-            } else if ("WAIT_RESULT".equals(fields[0]) && fields.length == 1 && finishedLocally) {
+            } else if ("WAIT_RESULT".equals(fields[0]) && fields.length == 1 && localFinalScore != null) {
                 waitingForResult = true;
                 notifyBattleStatusChanged();
-            } else if ("RESULT".equals(fields[0]) && fields.length == 3 && finishedLocally) {
+            } else if ("RESULT".equals(fields[0]) && fields.length == 3 && localFinalScore != null) {
                 int score = Integer.parseInt(fields[1]); // 最终得分
                 int finalOpponentScore = Integer.parseInt(fields[2]); // 对手最终得分
                 close();
@@ -164,22 +176,38 @@ public final class OnlineMatchCoordinator implements AutoCloseable {
     }
 
     public void sendScore(int score) {
-        if (!closed && started && !finishedLocally) {
+        if (!closed && started && localFinalScore == null) {
             client.send("SCORE:" + score);
         }
     }
 
     /** 上报本机的最终分数，等待提示由服务端确认。 */
     public void finishGame(int score) {
-        if (!closed && started && !finishedLocally) {
-            finishedLocally = true;
+        if (!started || localFinalScore != null) {
+            return;
+        }
+        if (opponentLeft) {
+            localFinalScore = score;
+            matchEventListener.onMatchFinishedAfterOpponentLeft(score, difficulty);
+        } else if (!closed) {
+            localFinalScore = score;
             client.send("END:" + score);
         }
     }
 
     /** 同时通知比分与是否在等待结算，页面可以直接显示。 */
     private void notifyBattleStatusChanged() {
-        statusListener.onBattleStatusChanged(opponentScore, waitingForResult);
+        statusListener.onBattleStatusChanged(opponentScore, waitingForResult, opponentLeft);
+    }
+
+    /** 主动离开已开始的对局，把 QUIT 留给旧连接的发送线程。 */
+    public void quitMatch() {
+        if (started && !closed) {
+            MatchClient leavingClient = client;
+            client = null;
+            close();
+            leavingClient.quitAndClose();
+        }
     }
 
     /** 关闭会话，取消计划中的重试。 */

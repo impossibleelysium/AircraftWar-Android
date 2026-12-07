@@ -102,6 +102,8 @@ public abstract class GameWorld {
     private final Context context;
     private final String yourScoreLabel;
     private final String opponentScoreLabel;
+    private final String opponentLeftLabel;
+    private boolean opponentLeft;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint heartFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint heartStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -157,6 +159,7 @@ public abstract class GameWorld {
         this.difficulty = difficulty;
         yourScoreLabel = context.getString(R.string.your_score_label);
         opponentScoreLabel = context.getString(R.string.opponent_score_label);
+        opponentLeftLabel = context.getString(R.string.match_opponent_left);
         ImageManager.init(context);
 
         EnemyAircraft.resetBonus();
@@ -227,6 +230,14 @@ public abstract class GameWorld {
     }
 
     /** 绘制线程接收当前比分，联机开局显示零分时跳过放大动画。 */
+    int getOpponentScore() {
+        return opponentScore;
+    }
+
+    void setOpponentLeft(boolean opponentLeft) {
+        this.opponentLeft = opponentLeft;
+    }
+
     void updateOpponentScore(int latestScore) {
         if (opponentScore != NO_OPPONENT_SCORE && latestScore > opponentScore) {
             opponentScorePulseTime = SCORE_PULSE_DURATION;
@@ -971,6 +982,15 @@ public abstract class GameWorld {
         badge.offset(0f, ONLINE_SCORE_HEIGHT + ONLINE_VERSUS_HEIGHT);
         drawScoreBadge(canvas, badge, opponentScoreLabel, opponentValue,
                 scoreValueSize(opponentScorePulseTime), true);
+        if (opponentLeft) {
+            scorePaint.setTextAlign(Paint.Align.CENTER);
+            scorePaint.setTextSize(17f);
+            scorePaint.setColor(0xFFD0D4DC);
+            scorePaint.setShadowLayer(3f, 0f, 1f, Color.BLACK);
+            canvas.drawText(opponentLeftLabel, badge.centerX(), badge.bottom + 8f - scorePaint.ascent(),
+                    scorePaint);
+            scorePaint.clearShadowLayer();
+        }
     }
 
     private float scoreValueSize(float pulseTime) {

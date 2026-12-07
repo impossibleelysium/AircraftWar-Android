@@ -51,11 +51,4 @@
         <item name="colorControlNormal">#9AAFCA</item>
         <item name="colorControlActivated">#64E6FA</item>
     </style>
-    <style name="OnlineMatchResultDialog" parent="MenuDialog">
-        <item name="materialAlertDialogTitlePanelStyle">@style/MaterialAlertDialog.Material3.Title.Panel.CenterStacked</item>
-        <item name="materialAlertDialogTitleTextStyle">@style/OnlineMatchResultTitle</item>
-    </style>
-    <style name="OnlineMatchResultTitle" parent="MaterialAlertDialog.Material3.Title.Text.CenterStacked">
-        <item name="android:textSize">27sp</item>
-    </style>
 </resources>

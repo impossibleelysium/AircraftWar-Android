@@ -33,6 +33,7 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
     private boolean gameOverNotified = false;
     private IntConsumer onlineScoreListener;
     private int lastReportedScore;
+    private volatile boolean opponentLeft;
     private volatile int latestOpponentScore = GameWorld.NO_OPPONENT_SCORE;
 
     public void setOnGameOverListener(OnGameOverListener listener) {
@@ -49,7 +50,12 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
         latestOpponentScore = score;
     }
 
-    /** 打开设置面板时暂停世界更新，画面保持最后一帧。 */
+    /** 记录对手退出状态，供绘制线程显示。 */
+    public void setOpponentLeft(boolean opponentLeft) {
+        this.opponentLeft = opponentLeft;
+    }
+
+    /** 打开设置面板时暂停本机世界更新。 */
     public void setPaused(boolean value) {
         paused = value;
     }
@@ -164,7 +170,6 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
             if (!paused) {
                 synchronized (activeWorld) {
                     activeWorld.update(deltaSeconds);
-                    activeWorld.updateOpponentScore(latestOpponentScore);
                 }
 
                 int currentScore = activeWorld.getScore();
@@ -190,6 +195,10 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
                 try {
                     canvas.drawColor(Color.BLACK);
                     synchronized (activeWorld) {
+                        if (activeWorld.getOpponentScore() != latestOpponentScore) {
+                            activeWorld.updateOpponentScore(latestOpponentScore);
+                        }
+                        activeWorld.setOpponentLeft(opponentLeft);
                         activeWorld.draw(canvas, canvas.getWidth(), canvas.getHeight());
                     }
                 } finally {
