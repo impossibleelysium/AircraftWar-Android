@@ -9,6 +9,9 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.content.res.AppCompatResources;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -100,7 +103,7 @@ public class RankActivity extends AppCompatActivity {
     private void styleTab(TextView tab, String value) {
         boolean selected = value.equals(difficulty);
         tab.setBackgroundResource(selected
-                ? R.drawable.bg_rank_tab_selected : 0);
+                ? R.drawable.menu_start : R.drawable.game_settings_secondary);
         tab.setTextColor(selected ? 0xFFECFDFF : 0xFF9AAFCA);
         tab.setTypeface(null,
                 selected ? Typeface.BOLD : Typeface.NORMAL);
@@ -135,32 +138,24 @@ public class RankActivity extends AppCompatActivity {
     }
 
     private void confirmDelete(PlayerScore score) {
-        AlertDialog alertDialog = new AlertDialog.Builder(this)
-                .setTitle("删除记录")
-                .setMessage(
-                        "确定删除 " + score.getPlayerName()
-                                + " 的成绩吗？"
-                )
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (dialog, which) -> {
-                    boolean success = scoreDao.deleteScore(score);
+        View panel = getLayoutInflater().inflate(R.layout.rank_delete_dialog, null);
+        TextView message = panel.findViewById(R.id.rank_delete_message);
+        message.setText(getString(R.string.rank_delete_message, score.getPlayerName()));
 
-                    if (success) {
-                        loadScores();
-                        Toast.makeText(
-                                this,
-                                "删除成功",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    } else {
-                        Toast.makeText(
-                                this,
-                                "删除失败",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
-                })
-                .show();
+        AlertDialog alertDialog = new MaterialAlertDialogBuilder(this, R.style.MenuDialog)
+                .setBackground(AppCompatResources.getDrawable(this, R.drawable.rank_delete_panel))
+                .setView(panel)
+                .create();
+        panel.findViewById(R.id.rank_delete_cancel).setOnClickListener(view -> alertDialog.dismiss());
+        panel.findViewById(R.id.rank_delete_apply).setOnClickListener(view -> {
+            boolean success = scoreDao.deleteScore(score);
+            if (success) {
+                loadScores();
+            }
+            Toast.makeText(this, success ? "删除成功" : "删除失败", Toast.LENGTH_SHORT).show();
+            alertDialog.dismiss();
+        });
+        alertDialog.show();
 
         SoundEffectUtils.apply(
                 alertDialog.getWindow().getDecorView(),

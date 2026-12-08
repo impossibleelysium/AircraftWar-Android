@@ -12,12 +12,12 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.RadioGroup;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.Insets;
@@ -66,8 +66,8 @@ public class MainActivity extends AppCompatActivity {
         SoundEffectUtils.apply(
                 findViewById(android.R.id.content),
                 audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
-        findViewById(R.id.menu_difficulty).setOnClickListener(view -> showMenuDialog(true));
-        findViewById(R.id.menu_settings).setOnClickListener(view -> showMenuDialog(false));
+        findViewById(R.id.menu_difficulty).setOnClickListener(view -> showDifficultyDialog());
+        findViewById(R.id.menu_settings).setOnClickListener(view -> showMenuSettingsDialog());
         findViewById(R.id.start_game_button).setOnClickListener(view -> {
             Intent intent = new Intent(this, GameActivity.class);
             intent.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty());
@@ -140,49 +140,65 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void showMenuDialog(boolean chooseDifficulty) {
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this,
-                R.style.MenuDialog);
-        View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.menu_dialog, null);
-        if (!chooseDifficulty) {
-            builder.setPositiveButton(R.string.match_server_save, null);
-        }
-        AlertDialog dialog = builder.setView(panel).create();
-        TextView title = panel.findViewById(R.id.dialog_title);
-        title.setText(chooseDifficulty ? R.string.menu_difficulty : R.string.menu_settings);
-        panel.findViewById(R.id.dialog_back).setOnClickListener(view -> dialog.dismiss());
+    private void showDifficultyDialog() {
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this, R.style.MenuDialog);
+        View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.menu_difficulty_dialog, null);
+        AlertDialog dialog = builder
+                .setBackground(AppCompatResources.getDrawable(this, R.drawable.game_settings_panel))
+                .setView(panel)
+                .create();
+        panel.findViewById(R.id.difficulty_back).setOnClickListener(view -> dialog.dismiss());
+        dialog.setCanceledOnTouchOutside(false);
+
         RadioGroup difficulties = panel.findViewById(R.id.difficulty_group);
-        EditText addressInput = panel.findViewById(R.id.match_server_address);
-        if (chooseDifficulty) {
-            panel.findViewById(R.id.audio_settings).setVisibility(View.GONE);
-            panel.findViewById(R.id.match_server_settings).setVisibility(View.GONE);
-            String selected = difficulty();
-            difficulties.check("简单".equals(selected) ? R.id.difficulty_easy
-                    : "困难".equals(selected) ? R.id.difficulty_hard : R.id.difficulty_normal);
-            View.OnClickListener select = view -> {
-                int id = view.getId();
-                String value = id == R.id.difficulty_easy ? "简单"
-                        : id == R.id.difficulty_hard ? "困难" : "普通";
-                preferences.edit().putString(GameActivity.EXTRA_DIFFICULTY, value).apply();
-                dialog.dismiss();
-            };
-            for (int i = 0; i < difficulties.getChildCount(); i++) {
-                difficulties.getChildAt(i).setOnClickListener(select);
-            }
-        } else {
-            difficulties.setVisibility(View.GONE);
-            bindAudioSwitch(panel, R.id.music_switch, GameActivity.EXTRA_MUSIC_ENABLED);
-            bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
-            addressInput.setText(matchServerHost());
-            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        }
+        String selected = difficulty();
+        difficulties.check("简单".equals(selected) ? R.id.difficulty_easy
+                : "困难".equals(selected) ? R.id.difficulty_hard : R.id.difficulty_normal);
+        updateDifficultyOptionHeights(difficulties);
+        difficulties.setOnCheckedChangeListener((group, id) -> {
+            String value = id == R.id.difficulty_easy ? "简单"
+                    : id == R.id.difficulty_hard ? "困难" : "普通";
+            preferences.edit().putString(GameActivity.EXTRA_DIFFICULTY, value).apply();
+            updateDifficultyOptionHeights(group);
+        });
         dialog.show();
-        if (!chooseDifficulty) {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    .setOnClickListener(view -> saveMatchServerHost(addressInput, dialog));
+        SoundEffectUtils.apply(dialog.getWindow().getDecorView(),
+                audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
+    }
+
+    /** 让选中框的高度跟随当前选项，避免沿用初次布局时的背景高度。 */
+    private void updateDifficultyOptionHeights(RadioGroup group) {
+        float density = getResources().getDisplayMetrics().density;
+        int selectedId = group.getCheckedRadioButtonId();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View option = group.getChildAt(i);
+            android.view.ViewGroup.LayoutParams params = option.getLayoutParams();
+            int height = Math.round((option.getId() == selectedId ? 64 : 52) * density);
+            if (params.height != height) {
+                params.height = height;
+                option.setLayoutParams(params);
+            }
         }
-        SoundEffectUtils.apply(
-                dialog.getWindow().getDecorView(),
+    }
+
+    private void showMenuSettingsDialog() {
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this, R.style.MenuDialog);
+        View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.menu_dialog, null);
+        AlertDialog dialog = builder
+                .setBackground(AppCompatResources.getDrawable(this, R.drawable.game_settings_panel))
+                .setView(panel)
+                .create();
+        panel.findViewById(R.id.dialog_back).setOnClickListener(view -> dialog.dismiss());
+        bindAudioSwitch(panel, R.id.music_switch, GameActivity.EXTRA_MUSIC_ENABLED);
+        bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
+        EditText addressInput = panel.findViewById(R.id.match_server_address);
+        addressInput.setText(matchServerHost());
+        panel.findViewById(R.id.match_server_save_button)
+                .setOnClickListener(view -> saveMatchServerHost(addressInput, dialog));
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        dialog.show();
+        SoundEffectUtils.apply(dialog.getWindow().getDecorView(),
                 audioEnabled(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED));
     }
 

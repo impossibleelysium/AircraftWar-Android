@@ -88,10 +88,16 @@ public class RankAdapter extends BaseAdapter {
                         : item.getRecordTime().format(formatter)
         );
 
-        // 第一名高亮
-        convertView.setBackgroundColor(
-                position == 0 ? 0x33FFD700 : 0x00000000
-        );
+        int rank = item.getRank();
+        convertView.setBackgroundResource(rank == 1
+                ? R.drawable.bg_rank_first : R.drawable.game_settings_secondary);
+        int rankColor = 0xFFFFD875;
+        if (rank == 2) {
+            rankColor = 0xFFC4E4FF;
+        } else if (rank == 3) {
+            rankColor = 0xFFF4AC75;
+        }
+        holder.rank.setTextColor(rankColor);
 
         holder.delete.setOnClickListener(v -> {
             if (deleteListener != null) {

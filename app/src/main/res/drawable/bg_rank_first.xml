@@ -1,0 +1,17 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt" android:color="#40FFDB86">
+    <item>
+        <vector android:width="216dp" android:height="52dp"
+            android:viewportWidth="216" android:viewportHeight="52">
+            <path android:pathData="M15,2 H201 L214,15 V37 L201,50 H15 L2,37 V15 Z"
+                android:strokeColor="#E9BC57" android:strokeWidth="2">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:startX="0" android:startY="0" android:endX="0" android:endY="52"
+                        android:startColor="#56432A" android:centerColor="#281F18" android:endColor="#664927" />
+                </aapt:attr>
+            </path>
+            <path android:pathData="M4,18 L17,5 H34 M182,47 H199 L212,34 M4,32 L4,36 L16,48 M200,4 L212,16 V20"
+                android:strokeColor="#FFE5A0" android:strokeWidth="1.5" />
+        </vector>
+    </item>
+</ripple>

@@ -6,7 +6,7 @@
     <string name="match_connection_failed">无法连接对战服务端，请检查设置中的服务器地址，并确认电脑已启动服务端。</string>
     <string name="match_server_address_label">对战服务器 IPv4 地址</string>
     <string name="match_server_address_hint">例如 192.168.1.23</string>
-    <string name="match_server_address_help">端口为 8888，留空恢复模拟器地址。</string>
+    <string name="match_server_address_help">端口为 8888，留空使用默认模拟器地址。</string>
     <string name="match_server_save">保存地址</string>
     <string name="match_server_invalid">请输入有效的服务器 IPv4 地址。</string>
     <string name="match_local_network_denied">局域网对战需要网络访问权限，请允许后重试。</string>
@@ -31,8 +31,13 @@
     <string name="difficulty_easy">简单模式</string>
     <string name="difficulty_normal">普通模式</string>
     <string name="difficulty_hard">困难模式</string>
+    <string name="game_settings_music">音乐</string>
     <string name="enable_music">背景音乐</string>
     <string name="enable_sound_effects">音效</string>
     <string name="start_game">单机游戏</string>
     <string name="menu_rank">排行榜</string>
+    <string name="rank_delete_title">删除记录</string>
+    <string name="rank_delete_message">确定删除 %1$s 的成绩吗？</string>
+    <string name="rank_delete_cancel">取消</string>
+    <string name="rank_delete_apply">删除</string>
 </resources>
