@@ -1,4 +1,4 @@
-package edu.hitsz.net;
+package edu.hitsz.util;
 
 import android.content.Context;
 import android.os.Handler;

@@ -3,6 +3,7 @@ package edu.hitsz.game;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -49,6 +50,7 @@ import edu.hitsz.prop.PropBullet;
 import edu.hitsz.prop.PropBulletPlus;
 import edu.hitsz.prop.PropFactory;
 import edu.hitsz.prop.PropFreeze;
+import edu.hitsz.util.CoinStore;
 
 public abstract class GameWorld {
 
@@ -110,6 +112,9 @@ public abstract class GameWorld {
     private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint buffPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bossBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shieldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Bitmap shieldIcon;
+    private final RectF shieldRect = new RectF();
     private final Shader bossBarGradient;
     private final Path bossBarPath = new Path();
     private final Path bossFillPath = new Path();
@@ -132,6 +137,12 @@ public abstract class GameWorld {
     private int bossHpNow = 0;
     private int bossHpMax = 1;
     private float bossDamageHold = 0f;
+
+    private int lastCoinScore = 0;
+    private float shieldTime = 0f;
+    private float shieldAngle = 0f;
+    private int reviveCharges = 0;
+    private boolean revivedThisGame = false;
     private final List<BuffTimer> activeBuffs = new ArrayList<>();
     private final List<FloatingScore> floatingScores = new ArrayList<>();
 
@@ -149,10 +160,19 @@ public abstract class GameWorld {
     private static final float BOSS_BAR_BOTTOM_MARGIN = 52f;
     private static final int BOSS_BAR_CELLS = 4;
     private static final float BOSS_BAR_SLANT = 6f;
-    private static final float BOSS_BAR_DAMAGE_HOLD = 1f;
+    private static final float BOSS_BAR_DAMAGE_HOLD = 0.3f;
     private static final float BOSS_BAR_FADE_SPEED = 9f;
     private static final float BOSS_BAR_DRAIN_SPEED = 0.5f;
     private static final float BOSS_BAR_FLASH_TIME = 0.18f;
+
+    // 本地商城
+    private static final int PRICE_LUCKY_DRAW = 1;
+    private static final int PRICE_SHIELD = 3;
+    private static final int PRICE_REVIVE = 5;
+    private static final float SHIELD_DURATION = 10f;
+    private static final float SHIELD_ORBIT_RADIUS = 62f;
+    private static final float SHIELD_ICON_RADIUS = 14f;
+    private static final int COIN_PER_SCORE = 100;
 
     protected GameWorld(Context context, String difficulty) {
         this.context = context.getApplicationContext();
@@ -161,6 +181,9 @@ public abstract class GameWorld {
         opponentScoreLabel = context.getString(R.string.opponent_score_label);
         opponentLeftLabel = context.getString(R.string.match_opponent_left);
         ImageManager.init(context);
+        shieldIcon = BitmapFactory.decodeResource(
+                context.getResources(), R.drawable.shield_hit);
+        shieldPaint.setFilterBitmap(true);
 
         EnemyAircraft.resetBonus();
         HeroAircraft.resetBonus();
@@ -247,6 +270,11 @@ public abstract class GameWorld {
 
     private void updateEffects(float deltaSeconds) {
         updateBossBar(deltaSeconds);
+
+        if (shieldTime > 0f) {
+            shieldTime = Math.max(0f, shieldTime - deltaSeconds);
+            shieldAngle += deltaSeconds * 2.4f;
+        }
 
         if (scorePulseTime > 0f) {
             scorePulseTime = Math.max(0f, scorePulseTime - deltaSeconds);
@@ -453,6 +481,11 @@ public abstract class GameWorld {
 
     private void addScore(int points, float x, float y, boolean boss) {
         score += points;
+        int coinLevel = score / COIN_PER_SCORE;
+        while (lastCoinScore < coinLevel) {
+            lastCoinScore++;
+            CoinStore.add(context, 1);
+        }
         scorePulseTime = SCORE_PULSE_DURATION;
         floatingScores.add(new FloatingScore(
                 "+" + points, x, y, FLOATING_SCORE_LIFE));
@@ -462,7 +495,149 @@ public abstract class GameWorld {
         }
     }
 
+    // ================= 本地商城 =================
+
+    /** 当前金币余额。 */
+    synchronized int coinBalance() {
+        return CoinStore.get(context);
+    }
+
+    /** 幸运抽奖：花 1 币，从现有道具池随机抽一个，返回抽到的道具名。 */
+    synchronized String buyLuckyDraw() {
+        if (!CoinStore.spend(context, PRICE_LUCKY_DRAW)) {
+            return null;
+        }
+        String[] types = {"Blood", "Bullet", "BulletPlus", "Bomb", "Freeze"};
+        String type = types[random.nextInt(types.length)];
+        try {
+            props.add(PropFactory.createProp(type,
+                    Math.round(heroAircraft.getPreciseLocationX()),
+                    Math.round(heroAircraft.getPreciseLocationY()),
+                    0, 0));
+        } catch (IllegalAccessException e) {
+            CoinStore.add(context, PRICE_LUCKY_DRAW);
+            return null;
+        }
+        return propLabel(type);
+    }
+
+    /** 抽奖结果的中文名。 */
+    private static String propLabel(String type) {
+        switch (type) {
+            case "Blood":
+                return "回血道具";
+            case "Bullet":
+                return "散射道具";
+            case "BulletPlus":
+                return "环形弹幕";
+            case "Bomb":
+                return "炸弹";
+            case "Freeze":
+                return "冻结";
+            default:
+                return type;
+        }
+    }
+
+    /** hit 的庇护：花 3 币，三个无敌图标环绕 10 秒挡子弹。 */
+    synchronized boolean buyShield() {
+        if (!CoinStore.spend(context, PRICE_SHIELD)) {
+            return false;
+        }
+        shieldTime = SHIELD_DURATION;
+        shieldAngle = 0f;
+        return true;
+    }
+
+    /** 复活券：花 5 币，本局死亡时自动复活一次。 */
+    synchronized boolean buyRevive() {
+        if (revivedThisGame || reviveCharges > 0) {
+            return false;
+        }
+        if (!CoinStore.spend(context, PRICE_REVIVE)) {
+            return false;
+        }
+        reviveCharges = 1;
+        return true;
+    }
+
+    synchronized boolean hasReviveCharge() {
+        return reviveCharges > 0;
+    }
+
+    synchronized boolean reviveUsed() {
+        return revivedThisGame;
+    }
+
+    /** 子弹是否撞在三个环绕图标之一上。 */
+    private boolean blockedByShield(BaseBullet bullet) {
+        float heroX = heroAircraft.getPreciseLocationX();
+        float heroY = heroAircraft.getPreciseLocationY();
+        float limit = SHIELD_ICON_RADIUS
+                + Math.max(1f, bullet.getWidth() / 2f);
+
+        for (int i = 0; i < 3; i++) {
+            double angle = shieldAngle + i * (2 * Math.PI / 3);
+            float iconX = heroX + (float) Math.cos(angle) * SHIELD_ORBIT_RADIUS;
+            float iconY = heroY + (float) Math.sin(angle) * SHIELD_ORBIT_RADIUS;
+            float dx = bullet.getPreciseLocationX() - iconX;
+            float dy = bullet.getPreciseLocationY() - iconY;
+            if (dx * dx + dy * dy <= limit * limit) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 画三个环绕的无敌图标。 */
+    private void drawShield(Canvas canvas) {
+        if (shieldTime <= 0f || heroAircraft.notValid()) {
+            return;
+        }
+        float alpha = shieldTime < 1.5f
+                ? (float) (0.45 + 0.55 * Math.abs(Math.sin(shieldTime * 12f)))
+                : 1f;
+        float heroX = heroAircraft.getPreciseLocationX();
+        float heroY = heroAircraft.getPreciseLocationY();
+
+        if (shieldIcon == null) {
+            return;
+        }
+        float bubbleRadius = SHIELD_ICON_RADIUS + 5f;
+        float iconWidth = bubbleRadius * 1.9f;
+        float iconHeight = iconWidth * shieldIcon.getHeight()
+                / (float) shieldIcon.getWidth();
+        int bubbleAlpha = (int) (220 * alpha);
+        int iconAlpha = (int) (255 * alpha);
+
+        for (int i = 0; i < 3; i++) {
+            double angle = shieldAngle + i * (2 * Math.PI / 3);
+            float iconX = heroX + (float) Math.cos(angle) * SHIELD_ORBIT_RADIUS;
+            float iconY = heroY + (float) Math.sin(angle) * SHIELD_ORBIT_RADIUS;
+
+            // 深色底 + 青色描边，保证浅色背景上也能看清校徽
+            shieldPaint.setStyle(Paint.Style.FILL);
+            shieldPaint.setColor(0xCC06122C);
+            shieldPaint.setAlpha(bubbleAlpha);
+            canvas.drawCircle(iconX, iconY, bubbleRadius, shieldPaint);
+
+            shieldPaint.setStyle(Paint.Style.STROKE);
+            shieldPaint.setStrokeWidth(1.8f);
+            shieldPaint.setColor(0xFF64E6FA);
+            shieldPaint.setAlpha(bubbleAlpha);
+            canvas.drawCircle(iconX, iconY, bubbleRadius, shieldPaint);
+
+            shieldPaint.setStyle(Paint.Style.FILL);
+            shieldPaint.setAlpha(iconAlpha);
+            shieldRect.set(iconX - iconWidth / 2f, iconY - iconHeight / 2f,
+                    iconX + iconWidth / 2f, iconY + iconHeight / 2f);
+            canvas.drawBitmap(shieldIcon, null, shieldRect, shieldPaint);
+        }
+        shieldPaint.setAlpha(255);
+    }
+
     private void startBuff(int type, float seconds) {
+        // 商城购买的道具最终也走这里的 Buff 计时
         if (type == BUFF_SCATTER || type == BUFF_CIRCLE) {
             // 散射和环形占用同一个射击 Buff 槽位
             activeBuffs.removeIf(buff ->
@@ -575,6 +750,16 @@ public abstract class GameWorld {
     }
 
     private void crashCheckAction() {
+        // hit 的庇护：环绕图标先挡子弹
+        if (shieldTime > 0f) {
+            for (BaseBullet bullet : enemyBullets) {
+                if (!bullet.notValid() && blockedByShield(bullet)) {
+                    bullet.vanish();
+                    MySoundPool.playBulletHit();
+                }
+            }
+        }
+
         // 敌机子弹攻击英雄机
         for (BaseBullet bullet : enemyBullets) {
             if (bullet.notValid()) {
@@ -721,6 +906,19 @@ public abstract class GameWorld {
 
     private void checkResultAction() {
         if (heroAircraft.getHp() <= 0 && !gameOverFlag) {
+            if (reviveCharges > 0 && !revivedThisGame) {
+                revivedThisGame = true;
+                reviveCharges = 0;
+                score = Math.max(0, Math.round(score * 0.85f));
+                lastCoinScore = Math.min(lastCoinScore, score / COIN_PER_SCORE);
+                heroAircraft.revive(0.5f);
+                MySoundPool.playGetSupply();
+                floatingScores.add(new FloatingScore(
+                        "复活", heroAircraft.getPreciseLocationX(),
+                        heroAircraft.getPreciseLocationY(),
+                        FLOATING_SCORE_LIFE));
+                return;
+            }
             gameOverFlag = true;
             MyMediaPlayer.stopBgm();
             MySoundPool.playGameOver();
@@ -789,6 +987,7 @@ public abstract class GameWorld {
             drawObject(canvas, prop);
         }
         drawObject(canvas, heroAircraft);
+        drawShield(canvas);
 
         drawFloatingScores(canvas);
         if (opponentScore == NO_OPPONENT_SCORE) {
@@ -1220,6 +1419,11 @@ public abstract class GameWorld {
         bossHpShown = 0f;
         bossBarFlashTime = 0f;
         bossLastHp = -1;
+        lastCoinScore = 0;
+        shieldTime = 0f;
+        shieldAngle = 0f;
+        reviveCharges = 0;
+        revivedThisGame = false;
         activeBuffs.clear();
         floatingScores.clear();
 

@@ -10,6 +10,7 @@ import android.view.SurfaceView;
 
 import edu.hitsz.ImageManager;
 import edu.hitsz.application.GameConfig;
+import edu.hitsz.util.CoinStore;
 
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntConsumer;
@@ -70,6 +71,51 @@ public class BaseGame extends SurfaceView implements SurfaceHolder.Callback, Run
             activeWorld.reset();
         }
         gameOverNotified = false;
+    }
+
+    /** 当前金币余额。 */
+    public int coinBalance() {
+        return CoinStore.get(getContext());
+    }
+
+    public String buyLuckyDraw() {
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return null;
+        }
+        synchronized (activeWorld) {
+            return activeWorld.buyLuckyDraw();
+        }
+    }
+
+    public boolean buyShield() {
+        return withWorld(GameWorld::buyShield);
+    }
+
+    public boolean buyRevive() {
+        return withWorld(GameWorld::buyRevive);
+    }
+
+    public boolean hasReviveCharge() {
+        return withWorld(GameWorld::hasReviveCharge);
+    }
+
+    public boolean reviveUsed() {
+        return withWorld(GameWorld::reviveUsed);
+    }
+
+    private boolean withWorld(WorldAction action) {
+        GameWorld activeWorld = world;
+        if (activeWorld == null) {
+            return false;
+        }
+        synchronized (activeWorld) {
+            return action.run(activeWorld);
+        }
+    }
+
+    private interface WorldAction {
+        boolean run(GameWorld world);
     }
 
     private GameWorld createGameWorld() {

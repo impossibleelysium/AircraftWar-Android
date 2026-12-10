@@ -92,4 +92,10 @@ public class HeroAircraft extends AbstractAircraft {
         this.locationX = GameConfig.WINDOW_WIDTH / 2;
         this.locationY = GameConfig.WINDOW_HEIGHT - ImageManager.HERO_IMAGE.getHeight();
     }
+
+    /** 复活券：按比例恢复血量并重新参与游戏。 */
+    public void revive(float fraction) {
+        this.isValid = true;
+        this.hp = Math.max(1, Math.round(maxHp * fraction));
+    }
 }

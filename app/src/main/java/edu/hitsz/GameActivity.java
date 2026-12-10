@@ -34,6 +34,7 @@ import edu.hitsz.game.BaseGame;
 import edu.hitsz.music.MyMediaPlayer;
 import edu.hitsz.music.MySoundPool;
 import edu.hitsz.account.AccountClient;
+import edu.hitsz.util.CloudRankClient;
 import edu.hitsz.onlineBattle.OnlineBattleView;
 import edu.hitsz.onlineBattle.OnlineMatchCoordinator;
 import edu.hitsz.rank.RankActivity;
@@ -149,6 +150,138 @@ public class GameActivity extends AppCompatActivity
                 dp(40), dp(40), Gravity.BOTTOM | Gravity.START);
         buttonParams.setMargins(dp(10), 0, 0, dp(10));
         root.addView(settingsButton, buttonParams);
+
+        ImageButton shopButton = new ImageButton(this);
+        shopButton.setImageResource(R.drawable.ic_shop);
+        shopButton.setBackgroundColor(Color.TRANSPARENT);
+        shopButton.setAlpha(0.85f);
+        shopButton.setContentDescription("本地商城");
+        shopButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+        shopButton.setOnClickListener(view -> showShopDialog());
+
+        FrameLayout.LayoutParams shopParams = new FrameLayout.LayoutParams(
+                dp(40), dp(40), Gravity.BOTTOM | Gravity.START);
+        shopParams.setMargins(dp(58), 0, 0, dp(10));
+        root.addView(shopButton, shopParams);
+    }
+
+    /** 本地商城：金币购买三类道具。 */
+    private void showShopDialog() {
+        if (baseGame == null) {
+            return;
+        }
+        baseGame.setPaused(true);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(8), dp(24), 0);
+
+        TextView coins = new TextView(this);
+        coins.setTextColor(0xFFFFD54F);
+        coins.setTextSize(16);
+        coins.setTypeface(Typeface.DEFAULT_BOLD);
+        panel.addView(coins);
+
+        MaterialButton drawButton = addShopItem(panel, "幸运抽奖",
+                "从现有道具池随机抽一个，立即生效", "1 金币");
+        MaterialButton shieldButton = addShopItem(panel, "hit 的庇护",
+                "3 个无敌图标环绕 10 秒，可挡子弹", "3 金币");
+        MaterialButton reviveButton = addShopItem(panel, "复活券",
+                "死亡后复活一次：扣 15% 分数，恢复 50% 血量", "5 金币");
+
+        MaterialButton closeButton = new MaterialButton(this);
+        closeButton.setText("返回游戏");
+        closeButton.setBackgroundTintList(
+                ColorStateList.valueOf(0xFF1F5E86));
+        closeButton.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        closeParams.topMargin = dp(14);
+        panel.addView(closeButton, closeParams);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(
+                this, R.style.MenuDialog)
+                .setTitle("本地商城")
+                .setView(panel)
+                .create();
+        dialog.setOnDismissListener(ignored -> baseGame.setPaused(false));
+
+        Runnable refresh = () -> {
+            int balance = baseGame.coinBalance();
+            coins.setText("金币：" + balance);
+            drawButton.setEnabled(balance >= 1);
+            shieldButton.setEnabled(balance >= 3);
+            reviveButton.setEnabled(balance >= 5
+                    && !baseGame.hasReviveCharge()
+                    && !baseGame.reviveUsed());
+            if (baseGame.reviveUsed()) {
+                reviveButton.setText("复活券（本局已用）");
+            } else if (baseGame.hasReviveCharge()) {
+                reviveButton.setText("复活券（已持有）");
+            } else {
+                reviveButton.setText("复活券 · 5 金币");
+            }
+        };
+
+        drawButton.setOnClickListener(view -> {
+            String drawn = baseGame.buyLuckyDraw();
+            Toast.makeText(this,
+                    drawn != null ? "抽到了：" + drawn : "金币不足",
+                    Toast.LENGTH_SHORT).show();
+            refresh.run();
+        });
+        shieldButton.setOnClickListener(view -> {
+            boolean ok = baseGame.buyShield();
+            Toast.makeText(this, ok ? "庇护已开启 10 秒" : "金币不足",
+                    Toast.LENGTH_SHORT).show();
+            refresh.run();
+        });
+        reviveButton.setOnClickListener(view -> {
+            boolean ok = baseGame.buyRevive();
+            Toast.makeText(this, ok ? "复活券已购买" : "无法购买",
+                    Toast.LENGTH_SHORT).show();
+            refresh.run();
+        });
+        closeButton.setOnClickListener(view -> dialog.dismiss());
+
+        dialog.show();
+        refresh.run();
+        SoundEffectUtils.apply(dialog.getWindow().getDecorView(),
+                pref(EXTRA_SOUND_EFFECTS_ENABLED));
+    }
+
+    /** 商城条目：标题 + 说明 + 价格按钮。 */
+    private MaterialButton addShopItem(LinearLayout panel, String title,
+                                       String description, String price) {
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(Color.WHITE);
+        titleView.setTextSize(15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleParams.topMargin = dp(12);
+        panel.addView(titleView, titleParams);
+
+        TextView descView = new TextView(this);
+        descView.setText(description);
+        descView.setTextColor(0xFF9AAFCA);
+        descView.setTextSize(12);
+        panel.addView(descView);
+
+        MaterialButton button = new MaterialButton(this);
+        button.setText(title + " · " + price);
+        button.setBackgroundTintList(
+                ColorStateList.valueOf(0xFF1F5E86));
+        button.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        buttonParams.topMargin = dp(6);
+        panel.addView(button, buttonParams);
+        return button;
     }
 
     /** 打开局内设置时暂停本机，联机连接继续接收消息。 */

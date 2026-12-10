@@ -21,7 +21,7 @@ import edu.hitsz.GameActivity;
 import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.PlayerScore;
 import edu.hitsz.dao.ScoreDao;
-import edu.hitsz.net.CloudRankClient;
+import edu.hitsz.util.CloudRankClient;
 import edu.hitsz.account.AccountClient;
 import edu.hitsz.account.AccountDialog;
 import edu.hitsz.util.SoundEffectUtils;
