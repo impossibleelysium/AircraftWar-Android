@@ -95,7 +95,7 @@ public final class AccountClient {
         String address = value.trim();
         URI uri = URI.create(address.contains("://") ? address : "http://" + address);
         String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!("https".equals(scheme) || ("http".equals(scheme) && isLocalIpv4(uri.getHost())))
+        if (!("https".equals(scheme) || "http".equals(scheme))
                 || uri.getHost() == null
                 || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
                 || !(uri.getPath().isEmpty() || "/".equals(uri.getPath()))
