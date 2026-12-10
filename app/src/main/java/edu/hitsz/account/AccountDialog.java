@@ -194,7 +194,21 @@ public final class AccountDialog {
         panel.addView(title);
         TextView account = new TextView(activity);
         account.setGravity(Gravity.CENTER);
-        account.setText("当前账号：" + username);
+        Runnable updateAccount = () -> {
+            String suffix;
+            switch (AccountClient.loginState()) {
+                case VERIFYING:
+                    suffix = "（正在验证）";
+                    break;
+                case OFFLINE:
+                    suffix = "（离线）";
+                    break;
+                default:
+                    suffix = "";
+            }
+            account.setText("当前账号：" + username + suffix);
+        };
+        updateAccount.run();
         account.setTextColor(0xFFC5DAF4);
         account.setTextSize(17f);
         panel.addView(account, row(activity, 12));
@@ -251,6 +265,16 @@ public final class AccountDialog {
         });
         management.show();
         applyAudio(activity, management);
+        AccountClient.checkSession(error -> {
+            if (!management.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
+            if (AccountClient.currentOwner().isEmpty()) {
+                management.dismiss();
+                returnToSettings.run();
+            } else {
+                updateAccount.run();
+            }
+        });
+        updateAccount.run();
     }
 
     private static EditText input(Context context, LinearLayout panel, String hint, int type) {

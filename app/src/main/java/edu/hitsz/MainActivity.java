@@ -101,7 +101,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        AccountClient.retryScores();
+        if (!AccountClient.currentOwner().isEmpty()) {
+            AccountClient.checkSession(error -> {
+                if (error == null) AccountClient.retryScores();
+            });
+        }
     }
 
     /** 连接局域网地址时，在进入匹配页前处理 Android 17 的权限。 */

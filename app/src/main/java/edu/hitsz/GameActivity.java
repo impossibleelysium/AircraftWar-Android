@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -17,7 +18,9 @@ import android.text.style.StyleSpan;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -25,6 +28,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -152,16 +156,34 @@ public class GameActivity extends AppCompatActivity
         root.addView(settingsButton, buttonParams);
 
         ImageButton shopButton = new ImageButton(this);
-        shopButton.setImageResource(R.drawable.ic_shop);
+        shopButton.setImageResource(R.drawable.shop_entry_icon);
         shopButton.setBackgroundColor(Color.TRANSPARENT);
         shopButton.setAlpha(0.85f);
         shopButton.setContentDescription("本地商城");
-        shopButton.setPadding(dp(8), dp(8), dp(8), dp(8));
-        shopButton.setOnClickListener(view -> showShopDialog());
+        shopButton.setPadding(0, 0, 0, 0);
+        shopButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        shopButton.setOnClickListener(view -> {
+            if (AccountClient.currentOwner().isEmpty()) {
+                Toast.makeText(this, "请登录账号后使用商城", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            BaseGame round = baseGame;
+            view.setEnabled(false);
+            AccountClient.checkSession(error -> {
+                view.setEnabled(true);
+                if (isFinishing() || isDestroyed() || baseGame != round || settingsDialog != null) return;
+                if (error == null) {
+                    showShopDialog();
+                } else if (!AccountClient.currentOwner().isEmpty()) {
+                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
 
+        // PNG 的图案只占画布约三分之二，放大画布后与下方设置图标等宽。
         FrameLayout.LayoutParams shopParams = new FrameLayout.LayoutParams(
-                dp(40), dp(40), Gravity.BOTTOM | Gravity.START);
-        shopParams.setMargins(dp(58), 0, 0, dp(10));
+                dp(60), dp(60), Gravity.BOTTOM | Gravity.START);
+        shopParams.bottomMargin = dp(50);
         root.addView(shopButton, shopParams);
     }
 
@@ -172,38 +194,72 @@ public class GameActivity extends AppCompatActivity
         }
         baseGame.setPaused(true);
 
+        ScrollView scroll = new ScrollView(this);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(8), dp(24), 0);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(dp(14), dp(16), dp(14), dp(20));
+        scroll.addView(panel, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
+        TextView title = new TextView(this);
+        title.setText("本地商城");
+        title.setTextColor(0xFFEDF8FF);
+        title.setTextSize(28f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setAccessibilityHeading(true);
+        panel.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        LinearLayout balanceRow = new LinearLayout(this);
+        balanceRow.setGravity(Gravity.CENTER);
+        balanceRow.setPadding(dp(10), dp(4), dp(10), dp(4));
+        LinearLayout.LayoutParams balanceParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        balanceParams.topMargin = dp(6);
+        panel.addView(balanceRow, balanceParams);
+
+        ImageView coinIcon = new ImageView(this);
+        coinIcon.setImageResource(R.drawable.shop_coin);
+        balanceRow.addView(coinIcon, new LinearLayout.LayoutParams(dp(46), dp(46)));
         TextView coins = new TextView(this);
-        coins.setTextColor(0xFFFFD54F);
-        coins.setTextSize(16);
+        coins.setText("金币：正在加载…");
+        coins.setTextColor(0xFFFFE19A);
+        coins.setTextSize(17f);
         coins.setTypeface(Typeface.DEFAULT_BOLD);
-        panel.addView(coins);
+        coins.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams coinTextParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        coinTextParams.setMarginStart(dp(6));
+        balanceRow.addView(coins, coinTextParams);
 
-        MaterialButton drawButton = addShopItem(panel, "幸运抽奖",
-                "从现有道具池随机抽一个，立即生效", "1 金币");
-        MaterialButton shieldButton = addShopItem(panel, "hit 的庇护",
-                "3 个无敌图标环绕 10 秒，可挡子弹", "3 金币");
-        MaterialButton reviveButton = addShopItem(panel, "复活券",
+        View divider = new View(this);
+        divider.setBackgroundResource(R.drawable.rank_delete_divider);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+        dividerParams.topMargin = dp(8);
+        panel.addView(divider, dividerParams);
+
+        MaterialButton drawButton = addShopItem(panel, R.drawable.shop_lucky_draw, "幸运抽奖",
+                "从现有道具池随机抽取一个道具，立即生效", "1 金币");
+        MaterialButton shieldButton = addShopItem(panel, R.drawable.shop_hit_shield, "HIT 的庇护",
+                "3 个无敌“护盾”环绕 10 秒，可抵挡敌机子弹", "3 金币");
+        MaterialButton reviveButton = addShopItem(panel, R.drawable.shop_revive_ticket, "复活券",
                 "死亡后复活一次：扣 15% 分数，恢复 50% 血量", "5 金币");
 
-        MaterialButton closeButton = new MaterialButton(this);
-        closeButton.setText("返回游戏");
-        closeButton.setBackgroundTintList(
-                ColorStateList.valueOf(0xFF1F5E86));
-        closeButton.setTextColor(Color.WHITE);
+        MaterialButton closeButton = createShopButton("返回游戏", 20f, R.drawable.menu_start);
         LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
+                dp(194), LinearLayout.LayoutParams.WRAP_CONTENT);
         closeParams.topMargin = dp(14);
         panel.addView(closeButton, closeParams);
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(
-                this, R.style.MenuDialog)
-                .setTitle("本地商城")
-                .setView(panel)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.MenuDialog)
+                .setBackground(androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                        this, R.drawable.game_settings_panel))
+                .setView(scroll)
                 .create();
         dialog.setOnDismissListener(ignored -> baseGame.setPaused(false));
 
@@ -212,17 +268,17 @@ public class GameActivity extends AppCompatActivity
 
         Runnable refresh = () -> {
             boolean ready = balance[0] >= 0 && !busy[0];
-            drawButton.setEnabled(ready && balance[0] >= 1);
-            shieldButton.setEnabled(ready && balance[0] >= 3);
-            reviveButton.setEnabled(ready && balance[0] >= 5
-                    && !baseGame.hasReviveCharge()
-                    && !baseGame.reviveUsed());
+            drawButton.setEnabled(ready);
+            shieldButton.setEnabled(ready);
+            reviveButton.setEnabled(ready && !baseGame.hasReviveCharge() && !baseGame.reviveUsed());
+            closeButton.setEnabled(!busy[0]);
+            dialog.setCancelable(!busy[0]);
             if (baseGame.reviveUsed()) {
                 reviveButton.setText("复活券（本局已用）");
             } else if (baseGame.hasReviveCharge()) {
                 reviveButton.setText("复活券（已持有）");
             } else {
-                reviveButton.setText("复活券 · 5 金币");
+                reviveButton.setText(formatShopPrice("复活券", "5 金币"));
             }
         };
 
@@ -237,67 +293,16 @@ public class GameActivity extends AppCompatActivity
             refresh.run();
         });
 
-        drawButton.setOnClickListener(view -> {
-            busy[0] = true;
-            refresh.run();
-            AccountClient.spendCoins(1, (value, error) -> {
-                busy[0] = false;
-                if (error != null) {
-                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
-                    if (value >= 0) {
-                        balance[0] = value;
-                        coins.setText("金币：" + value);
-                    }
-                    refresh.run();
-                    return;
-                }
-                balance[0] = value;
-                coins.setText("金币：" + value);
-                String drawn = baseGame.applyLuckyDraw();
-                Toast.makeText(this,
-                        drawn != null ? "抽到了：" + drawn : "抽取失败",
-                        Toast.LENGTH_SHORT).show();
-                refresh.run();
-            });
+        bindShopPurchase(dialog, drawButton, "幸运抽奖", 1, balance, busy, coins, refresh, () -> {
+            String drawn = baseGame.applyLuckyDraw();
+            return drawn != null ? "抽到了：" + drawn : "抽取失败";
         });
-
-        shieldButton.setOnClickListener(view -> {
-            busy[0] = true;
-            refresh.run();
-            AccountClient.spendCoins(3, (value, error) -> {
-                busy[0] = false;
-                if (error != null) {
-                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
-                } else {
-                    balance[0] = value;
-                    coins.setText("金币：" + value);
-                    baseGame.applyShield();
-                    Toast.makeText(this, "庇护已开启 10 秒",
-                            Toast.LENGTH_SHORT).show();
-                }
-                refresh.run();
-            });
+        bindShopPurchase(dialog, shieldButton, "HIT 的庇护", 3, balance, busy, coins, refresh, () -> {
+            baseGame.applyShield();
+            return "庇护已开启 10 秒";
         });
-
-        reviveButton.setOnClickListener(view -> {
-            busy[0] = true;
-            refresh.run();
-            AccountClient.spendCoins(5, (value, error) -> {
-                busy[0] = false;
-                if (error != null) {
-                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
-                } else if (baseGame.applyRevive()) {
-                    balance[0] = value;
-                    coins.setText("金币：" + value);
-                    Toast.makeText(this, "复活券已购买",
-                            Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(this, "本局已持有或已使用",
-                            Toast.LENGTH_SHORT).show();
-                }
-                refresh.run();
-            });
-        });
+        bindShopPurchase(dialog, reviveButton, "复活券", 5, balance, busy, coins, refresh,
+                () -> baseGame.applyRevive() ? "复活券已购买" : "本局已持有或已使用");
         closeButton.setOnClickListener(view -> dialog.dismiss());
 
         dialog.show();
@@ -306,36 +311,164 @@ public class GameActivity extends AppCompatActivity
                 pref(EXTRA_SOUND_EFFECTS_ENABLED));
     }
 
-    /** 商城条目：标题 + 说明 + 价格按钮。 */
-    private MaterialButton addShopItem(LinearLayout panel, String title,
+    /** 先根据余额提示或确认，再请求服务端扣款。 */
+    private void bindShopPurchase(AlertDialog shop, MaterialButton button, String item, int cost,
+                                  int[] balance, boolean[] busy, TextView coins, Runnable refresh,
+                                  java.util.function.Supplier<String> applyItem) {
+        button.setOnClickListener(view -> {
+            if (balance[0] < cost) {
+                showShopPurchasePrompt(item, cost, null);
+                return;
+            }
+            showShopPurchasePrompt(item, cost, () -> {
+                busy[0] = true;
+                refresh.run();
+                AccountClient.spendCoins(cost, (value, error) -> {
+                    if (isFinishing() || isDestroyed() || !shop.isShowing()) return;
+                    busy[0] = false;
+                    if (value >= 0) {
+                        balance[0] = value;
+                        coins.setText("金币：" + value);
+                    }
+                    refresh.run();
+                    if (error == null) {
+                        Toast.makeText(this, applyItem.get(), Toast.LENGTH_SHORT).show();
+                    } else if (value >= 0 && value < cost) {
+                        showShopPurchasePrompt(item, cost, null);
+                    } else {
+                        Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                    }
+                    refresh.run();
+                });
+            });
+        });
+    }
+
+    private void showShopPurchasePrompt(String item, int cost, Runnable purchase) {
+        View content = getLayoutInflater().inflate(R.layout.rank_delete_dialog, null);
+        TextView title = content.findViewById(R.id.confirmation_title);
+        TextView message = content.findViewById(R.id.rank_delete_message);
+        AppCompatButton back = content.findViewById(R.id.rank_delete_cancel);
+        AppCompatButton confirm = content.findViewById(R.id.rank_delete_apply);
+        boolean affordable = purchase != null;
+        title.setText(affordable ? R.string.shop_confirm_title : R.string.shop_insufficient_title);
+        if (affordable) {
+            message.setText(getString(R.string.shop_confirm_message, cost, item));
+            message.setTextSize(15f);
+            confirm.setText(R.string.shop_confirm);
+            confirm.setBackgroundResource(R.drawable.menu_start);
+        } else {
+            String notice = getString(R.string.shop_insufficient_message);
+            SpannableString styledNotice = new SpannableString(notice);
+            int explanationStart = notice.indexOf('\n') + 1;
+            if (explanationStart > 0 && explanationStart < notice.length()) {
+                int hintSize = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                        13f, getResources().getDisplayMetrics()));
+                styledNotice.setSpan(new AbsoluteSizeSpan(hintSize), explanationStart, notice.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                styledNotice.setSpan((android.text.style.LineHeightSpan)
+                        (text, start, end, spanStartY, lineTop, metrics) -> {
+                            int extraGap = dp(3);
+                            metrics.descent += extraGap;
+                            metrics.bottom += extraGap;
+                        }, 0, explanationStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            message.setText(styledNotice);
+            back.setText(R.string.shop_return);
+            confirm.setVisibility(View.GONE);
+        }
+
+        AlertDialog prompt = new MaterialAlertDialogBuilder(this, R.style.MenuDialog)
+                .setBackground(AppCompatResources.getDrawable(this, R.drawable.rank_delete_panel))
+                .setView(content)
+                .create();
+        back.setOnClickListener(view -> prompt.dismiss());
+        if (affordable) {
+            confirm.setOnClickListener(view -> {
+                prompt.dismiss();
+                purchase.run();
+            });
+        }
+        prompt.show();
+        SoundEffectUtils.apply(prompt.getWindow().getDecorView(), pref(EXTRA_SOUND_EFFECTS_ENABLED));
+    }
+
+    /** 添加带道具图标、说明和购买按钮的商城卡片。 */
+    private MaterialButton addShopItem(LinearLayout panel, int iconRes, String title,
                                        String description, String price) {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10), dp(9), dp(10), dp(9));
+        card.setBackgroundResource(R.drawable.game_settings_secondary);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardParams.topMargin = dp(8);
+        panel.addView(card, cardParams);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (iconRes == R.drawable.shop_hit_shield) {
+            GradientDrawable clip = new GradientDrawable();
+            clip.setColor(0xFF132345);
+            clip.setCornerRadius(dp(20));
+            icon.setBackground(clip);
+            icon.setClipToOutline(true);
+        }
+        card.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(64)));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        detailsParams.setMarginStart(dp(10));
+        card.addView(details, detailsParams);
+
         TextView titleView = new TextView(this);
         titleView.setText(title);
-        titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(15);
+        titleView.setTextColor(0xFFEDF8FF);
+        titleView.setTextSize(17f);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = dp(12);
-        panel.addView(titleView, titleParams);
+        details.addView(titleView);
 
         TextView descView = new TextView(this);
         descView.setText(description);
-        descView.setTextColor(0xFF9AAFCA);
-        descView.setTextSize(12);
-        panel.addView(descView);
+        descView.setTextColor(0xFFC5DAF4);
+        descView.setTextSize(15f);
+        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        descriptionParams.topMargin = dp(4);
+        details.addView(descView, descriptionParams);
 
-        MaterialButton button = new MaterialButton(this);
-        button.setText(title + " · " + price);
-        button.setBackgroundTintList(
-                ColorStateList.valueOf(0xFF1F5E86));
-        button.setTextColor(Color.WHITE);
+        MaterialButton button = createShopButton(formatShopPrice(title, price), 17f,
+                R.drawable.game_settings_secondary);
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        buttonParams.topMargin = dp(6);
-        panel.addView(button, buttonParams);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        buttonParams.topMargin = dp(5);
+        details.addView(button, buttonParams);
+        return button;
+    }
+
+    private CharSequence formatShopPrice(String title, String price) {
+        String prefix = title + " · ";
+        SpannableString text = new SpannableString(prefix + price);
+        text.setSpan(new ForegroundColorSpan(0xFFFFE19A), prefix.length(), text.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    private MaterialButton createShopButton(CharSequence text, float size, int background) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(text);
+        button.setTextColor(0xFFEDF8FF);
+        button.setTextSize(size);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setBackgroundTintList(null);
+        button.setBackgroundResource(background);
+        button.setPadding(dp(8), 0, dp(8), 0);
+        button.setMinHeight(dp(48));
         return button;
     }
 
@@ -413,7 +546,7 @@ public class GameActivity extends AppCompatActivity
         MaterialButton continueButton = new MaterialButton(this);
         continueButton.setText("继续游戏");
         MaterialButton restartButton = new MaterialButton(this);
-        restartButton.setText("再来一局");
+        restartButton.setText(matchCoordinator == null ? "重新开始" : "再来一局");
         MaterialButton homeButton = new MaterialButton(this);
         homeButton.setText("返回主页");
         for (MaterialButton button : new MaterialButton[]{

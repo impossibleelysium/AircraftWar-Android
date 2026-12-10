@@ -53,7 +53,10 @@ public final class AccountClient {
     private static volatile boolean checkingUploads;
     private static final String ORIGIN_KEY = "account_https_origin";
     private static volatile Session session;
-    private static volatile Session verified;
+    public enum LoginState { GUEST, VERIFYING, ONLINE, OFFLINE }
+
+    public static final String OFFLINE_MESSAGE = "服务器暂不可用，可继续单机";
+    private static volatile LoginState loginState = LoginState.GUEST;
     private static Context app;
 
     public static synchronized void initialize(Context context) {
@@ -61,7 +64,10 @@ public final class AccountClient {
         app = context.getApplicationContext();
         try (AccountSessionStore store = new AccountSessionStore(app)) {
             Session stored = store.load();
-            if (stored != null) session = stored;
+            if (stored != null) {
+                session = stored;
+                loginState = LoginState.VERIFYING;
+            }
         } catch (Exception e) {
             // For example, a restored database can outlive its device-only encryption key.
             try (AccountSessionStore store = new AccountSessionStore(app)) {
@@ -155,6 +161,10 @@ public final class AccountClient {
             int coins = -1;
             String error = null;
             try {
+                if (session != current) {
+                    MAIN.post(() -> completion.complete(-1, "账号已切换，请重试"));
+                    return;
+                }
                 Response response = request(current.origin, path,
                         current.token, form, method);
                 if (response.code == 401) {
@@ -162,7 +172,9 @@ public final class AccountClient {
                     error = "登录已失效，请重新登录";
                 } else if (response.code == 409) {
                     error = "金币不足";
+                    if (!response.body.isEmpty()) coins = response.json().optInt("coins", -1);
                 } else if (response.code != 200) {
+                    if (response.code >= 500) setLoginState(current, LoginState.OFFLINE);
                     error = "金币服务暂时不可用";
                 } else {
                     coins = response.json().optInt("coins", -1);
@@ -170,13 +182,20 @@ public final class AccountClient {
                         error = "金币数据异常";
                     }
                 }
+            } catch (IOException e) {
+                setLoginState(current, LoginState.OFFLINE);
+                error = OFFLINE_MESSAGE;
             } catch (Exception e) {
-                error = "网络异常，请稍后重试";
+                error = "金币服务暂时不可用";
             }
             int value = coins;
             String message = error;
             MAIN.post(() -> completion.complete(value, message));
         });
+    }
+
+    public static LoginState loginState() {
+        return loginState;
     }
 
     public static String username() {
@@ -211,7 +230,7 @@ public final class AccountClient {
                             store.save(next);
                         }
                         session = next;
-                        verified = next;
+                        loginState = LoginState.ONLINE;
                         app.getSharedPreferences("game_menu", Context.MODE_PRIVATE).edit()
                                 .putString(ORIGIN_KEY, address).apply();
                     }
@@ -226,8 +245,9 @@ public final class AccountClient {
     }
 
     public static void checkSession(Completion completion) {
+        Session current = session;
+        if (current != null) setLoginState(current, LoginState.VERIFYING);
         IO.execute(() -> {
-            Session current = session;
             String error = current == null ? "请先登录" : validate(current);
             MAIN.post(() -> completion.complete(resultFor(current, error)));
         });
@@ -237,7 +257,12 @@ public final class AccountClient {
         return error == null && session != expected ? "账号已切换，请重试" : error;
     }
 
+    private static synchronized void setLoginState(Session expected, LoginState state) {
+        if (session == expected) loginState = state;
+    }
+
     private static String validate(Session current) {
+        if (session != current) return "账号已切换，请重试";
         try {
             Response response = request(current.origin, "/sessions", current.token, null);
             if (response.code == 401) {
@@ -245,13 +270,14 @@ public final class AccountClient {
                 return "登录已失效，请重新登录";
             }
             if (response.code == 200 && response.json().getLong("accountId") == current.id && session == current) {
-                verified = current;
+                setLoginState(current, LoginState.ONLINE);
                 return null;
             }
         } catch (Exception ignored) {
             // Keep the account for single-player play while the network is unavailable.
         }
-        return "无法验证登录，请检查网络后重试";
+        setLoginState(current, LoginState.OFFLINE);
+        return OFFLINE_MESSAGE;
     }
 
     /** Clears this device's session immediately, then revokes only that token if reachable. */
@@ -284,7 +310,7 @@ public final class AccountClient {
             store.clear();
         }
         session = null;
-        verified = null;
+        loginState = LoginState.GUEST;
     }
 
     public static void retryScores() {
@@ -296,7 +322,7 @@ public final class AccountClient {
         if (current == null) return;
         checkingUploads = true;
         try {
-            if (verified != current && validate(current) != null) return;
+            if (loginState != LoginState.ONLINE && validate(current) != null) return;
             try (SQLiteScoreDao dao = new SQLiteScoreDao(app, null, current.owner())) {
                 for (SQLiteScoreDao.PendingScore row : dao.pendingScores()) {
                     if (session != current) return;
@@ -307,10 +333,13 @@ public final class AccountClient {
                         invalidate(current);
                         return;
                     }
+                    if (response.code >= 500) setLoginState(current, LoginState.OFFLINE);
                     if (response.code != 200 || !response.json().optBoolean("ok")) return;
                     dao.markUploaded(row.recordId);
                 }
             }
+        } catch (IOException ignored) {
+            setLoginState(current, LoginState.OFFLINE);
         } catch (Exception ignored) {
             // The durable queue remains available for the next retry.
         } finally {
@@ -344,8 +373,11 @@ public final class AccountClient {
                 }
             }
             int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) return new Response(code, "");
-            try (InputStream input = connection.getInputStream();
+            boolean success = code >= 200 && code < 300;
+            if (!success && code != 409) return new Response(code, "");
+            InputStream response = success ? connection.getInputStream() : connection.getErrorStream();
+            if (response == null) return new Response(code, "");
+            try (InputStream input = response;
                  ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[1024];
                 for (int n; (n = input.read(buffer)) != -1; ) {

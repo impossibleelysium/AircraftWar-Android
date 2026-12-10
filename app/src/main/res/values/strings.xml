@@ -41,4 +41,10 @@
     <string name="rank_delete_cancel">取消</string>
     <string name="rank_delete_apply">删除</string>
     <string name="rank_player_with_account">%1$s（%2$s）</string>
+    <string name="shop_confirm_title">确认购买</string>
+    <string name="shop_confirm_message">确定花费 %1$d 金币购买「%2$s」吗？</string>
+    <string name="shop_confirm">确认</string>
+    <string name="shop_insufficient_title">金币不足</string>
+    <string name="shop_insufficient_message">您没有足够的金币\n「登录并保存成绩后，每 1000 分可获 1 金币」</string>
+    <string name="shop_return">返回</string>
 </resources>
