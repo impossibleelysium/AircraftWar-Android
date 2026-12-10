@@ -34,6 +34,7 @@ import edu.hitsz.dao.ScoreDao;
 import edu.hitsz.game.BaseGame;
 import edu.hitsz.music.MyMediaPlayer;
 import edu.hitsz.music.MySoundPool;
+import edu.hitsz.net.CloudRankClient;
 import edu.hitsz.onlineBattle.OnlineBattleView;
 import edu.hitsz.onlineBattle.OnlineMatchCoordinator;
 import edu.hitsz.rank.RankActivity;
@@ -427,7 +428,9 @@ public class GameActivity extends AppCompatActivity
     /** 保存本机成绩并进入对应难度的排行榜。 */
     private void saveScoreAndOpenRanking(int score, String difficulty, String playerName) {
         ScoreDao scoreDao = new SQLiteScoreDao(this, difficulty);
-        scoreDao.AddScore(score, playerName.isEmpty() ? "Player" : playerName);
+        String name = playerName.isEmpty() ? "Player" : playerName;
+        scoreDao.AddScore(score, name);
+        CloudRankClient.upload(this, name, score, difficulty);
 
         Intent intent = new Intent(this, RankActivity.class);
         intent.putExtra(RankActivity.EXTRA_DIFFICULTY, difficulty);

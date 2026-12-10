@@ -21,6 +21,7 @@ import edu.hitsz.GameActivity;
 import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.PlayerScore;
 import edu.hitsz.dao.ScoreDao;
+import edu.hitsz.net.CloudRankClient;
 import edu.hitsz.util.SoundEffectUtils;
 
 public class RankActivity extends AppCompatActivity {
@@ -35,6 +36,9 @@ public class RankActivity extends AppCompatActivity {
     private TextView tabEasy;
     private TextView tabNormal;
     private TextView tabHard;
+    private TextView tabLocal;
+    private TextView tabCloud;
+    private boolean cloudMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,8 +72,31 @@ public class RankActivity extends AppCompatActivity {
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
 
+        bindSourceTabs();
         bindDifficultyTabs();
         loadScores();
+    }
+
+    private void bindSourceTabs() {
+        tabLocal = findViewById(R.id.tab_local);
+        tabCloud = findViewById(R.id.tab_cloud);
+        tabLocal.setOnClickListener(v -> switchSource(false));
+        tabCloud.setOnClickListener(v -> switchSource(true));
+        updateSourceTabs();
+    }
+
+    private void switchSource(boolean cloud) {
+        if (cloudMode == cloud) {
+            return;
+        }
+        cloudMode = cloud;
+        updateSourceTabs();
+        loadScores();
+    }
+
+    private void updateSourceTabs() {
+        styleTab(tabLocal, !cloudMode);
+        styleTab(tabCloud, cloudMode);
     }
 
     private void bindDifficultyTabs() {
@@ -101,7 +128,10 @@ public class RankActivity extends AppCompatActivity {
     }
 
     private void styleTab(TextView tab, String value) {
-        boolean selected = value.equals(difficulty);
+        styleTab(tab, value.equals(difficulty));
+    }
+
+    private void styleTab(TextView tab, boolean selected) {
         tab.setBackgroundResource(selected
                 ? R.drawable.menu_start : R.drawable.game_settings_secondary);
         tab.setTextColor(selected ? 0xFFECFDFF : 0xFF9AAFCA);
@@ -117,6 +147,12 @@ public class RankActivity extends AppCompatActivity {
     }
 
     private void loadScores() {
+        if (cloudMode) {
+            loadCloudScores();
+            return;
+        }
+
+        emptyView.setText("暂无排行榜数据");
         List<PlayerScore> scores = scoreDao.getAllScores();
 
         if (scores == null) {
@@ -137,7 +173,38 @@ public class RankActivity extends AppCompatActivity {
         );
     }
 
+    private void loadCloudScores() {
+        emptyView.setText("正在加载云端榜单…");
+        emptyView.setVisibility(View.VISIBLE);
+        final String requested = difficulty;
+
+        CloudRankClient.fetch(this, requested, (scores, error) -> {
+            if (!cloudMode || !requested.equals(difficulty)) {
+                return;
+            }
+            if (error != null) {
+                adapter.setData(new ArrayList<>());
+                emptyView.setText("无法连接云端榜单");
+                emptyView.setVisibility(View.VISIBLE);
+                return;
+            }
+            for (int i = 0; i < scores.size(); i++) {
+                scores.get(i).setRank(i + 1);
+            }
+            adapter.setData(scores);
+            emptyView.setText("暂无云端记录");
+            emptyView.setVisibility(scores.isEmpty()
+                    ? View.VISIBLE : View.GONE);
+        });
+    }
+
     private void confirmDelete(PlayerScore score) {
+        if (cloudMode) {
+            Toast.makeText(this, "云端榜单不能在本机删除",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         View panel = getLayoutInflater().inflate(R.layout.rank_delete_dialog, null);
         TextView message = panel.findViewById(R.id.rank_delete_message);
         message.setText(getString(R.string.rank_delete_message, score.getPlayerName()));
