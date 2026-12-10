@@ -207,12 +207,14 @@ public class GameActivity extends AppCompatActivity
                 .create();
         dialog.setOnDismissListener(ignored -> baseGame.setPaused(false));
 
+        final int[] balance = {-1};
+        final boolean[] busy = {false};
+
         Runnable refresh = () -> {
-            int balance = baseGame.coinBalance();
-            coins.setText("金币：" + balance);
-            drawButton.setEnabled(balance >= 1);
-            shieldButton.setEnabled(balance >= 3);
-            reviveButton.setEnabled(balance >= 5
+            boolean ready = balance[0] >= 0 && !busy[0];
+            drawButton.setEnabled(ready && balance[0] >= 1);
+            shieldButton.setEnabled(ready && balance[0] >= 3);
+            reviveButton.setEnabled(ready && balance[0] >= 5
                     && !baseGame.hasReviveCharge()
                     && !baseGame.reviveUsed());
             if (baseGame.reviveUsed()) {
@@ -224,24 +226,77 @@ public class GameActivity extends AppCompatActivity
             }
         };
 
+        AccountClient.fetchCoins((value, error) -> {
+            if (error != null) {
+                coins.setText("金币：" + error);
+                refresh.run();
+                return;
+            }
+            balance[0] = value;
+            coins.setText("金币：" + value);
+            refresh.run();
+        });
+
         drawButton.setOnClickListener(view -> {
-            String drawn = baseGame.buyLuckyDraw();
-            Toast.makeText(this,
-                    drawn != null ? "抽到了：" + drawn : "金币不足",
-                    Toast.LENGTH_SHORT).show();
+            busy[0] = true;
             refresh.run();
+            AccountClient.spendCoins(1, (value, error) -> {
+                busy[0] = false;
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                    if (value >= 0) {
+                        balance[0] = value;
+                        coins.setText("金币：" + value);
+                    }
+                    refresh.run();
+                    return;
+                }
+                balance[0] = value;
+                coins.setText("金币：" + value);
+                String drawn = baseGame.applyLuckyDraw();
+                Toast.makeText(this,
+                        drawn != null ? "抽到了：" + drawn : "抽取失败",
+                        Toast.LENGTH_SHORT).show();
+                refresh.run();
+            });
         });
+
         shieldButton.setOnClickListener(view -> {
-            boolean ok = baseGame.buyShield();
-            Toast.makeText(this, ok ? "庇护已开启 10 秒" : "金币不足",
-                    Toast.LENGTH_SHORT).show();
+            busy[0] = true;
             refresh.run();
+            AccountClient.spendCoins(3, (value, error) -> {
+                busy[0] = false;
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                } else {
+                    balance[0] = value;
+                    coins.setText("金币：" + value);
+                    baseGame.applyShield();
+                    Toast.makeText(this, "庇护已开启 10 秒",
+                            Toast.LENGTH_SHORT).show();
+                }
+                refresh.run();
+            });
         });
+
         reviveButton.setOnClickListener(view -> {
-            boolean ok = baseGame.buyRevive();
-            Toast.makeText(this, ok ? "复活券已购买" : "无法购买",
-                    Toast.LENGTH_SHORT).show();
+            busy[0] = true;
             refresh.run();
+            AccountClient.spendCoins(5, (value, error) -> {
+                busy[0] = false;
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                } else if (baseGame.applyRevive()) {
+                    balance[0] = value;
+                    coins.setText("金币：" + value);
+                    Toast.makeText(this, "复活券已购买",
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "本局已持有或已使用",
+                            Toast.LENGTH_SHORT).show();
+                }
+                refresh.run();
+            });
         });
         closeButton.setOnClickListener(view -> dialog.dismiss());
 
@@ -567,6 +622,12 @@ public class GameActivity extends AppCompatActivity
             scoreDao.AddScore(score, name);
         }
         AccountClient.retryScores();
+        int coinsEarned = score / 1000;
+        if (coinsEarned > 0 && AccountClient.signedIn()) {
+            AccountClient.earnCoins(coinsEarned, (value, error) -> {
+                // 金币奖励失败不影响本地成绩和排行榜
+            });
+        }
 
         Intent intent = new Intent(this, RankActivity.class);
         intent.putExtra(RankActivity.EXTRA_DIFFICULTY, difficulty);

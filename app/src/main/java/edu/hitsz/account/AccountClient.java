@@ -123,6 +123,62 @@ public final class AccountClient {
         return current == null ? "" : current.owner();
     }
 
+    /** 账号金币查询/变动结果。 */
+    public interface CoinCompletion {
+        void complete(int coins, String error);
+    }
+
+    public static boolean signedIn() {
+        return session != null;
+    }
+
+    public static void fetchCoins(CoinCompletion completion) {
+        coinRequest("GET", "/coins", null, completion);
+    }
+
+    public static void earnCoins(int amount, CoinCompletion completion) {
+        coinRequest("POST", "/coins/earn", "amount=" + amount, completion);
+    }
+
+    public static void spendCoins(int amount, CoinCompletion completion) {
+        coinRequest("POST", "/coins/spend", "amount=" + amount, completion);
+    }
+
+    private static void coinRequest(String method, String path, String form,
+                                    CoinCompletion completion) {
+        Session current = session;
+        if (current == null) {
+            MAIN.post(() -> completion.complete(-1, "请先登录账号"));
+            return;
+        }
+        IO.execute(() -> {
+            int coins = -1;
+            String error = null;
+            try {
+                Response response = request(current.origin, path,
+                        current.token, form, method);
+                if (response.code == 401) {
+                    invalidate(current);
+                    error = "登录已失效，请重新登录";
+                } else if (response.code == 409) {
+                    error = "金币不足";
+                } else if (response.code != 200) {
+                    error = "金币服务暂时不可用";
+                } else {
+                    coins = response.json().optInt("coins", -1);
+                    if (coins < 0) {
+                        error = "金币数据异常";
+                    }
+                }
+            } catch (Exception e) {
+                error = "网络异常，请稍后重试";
+            }
+            int value = coins;
+            String message = error;
+            MAIN.post(() -> completion.complete(value, message));
+        });
+    }
+
     public static String username() {
         Session current = session;
         return current == null ? "" : current.username.toLowerCase(Locale.ROOT);

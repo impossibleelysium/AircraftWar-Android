@@ -50,7 +50,6 @@ import edu.hitsz.prop.PropBullet;
 import edu.hitsz.prop.PropBulletPlus;
 import edu.hitsz.prop.PropFactory;
 import edu.hitsz.prop.PropFreeze;
-import edu.hitsz.util.CoinStore;
 
 public abstract class GameWorld {
 
@@ -138,7 +137,6 @@ public abstract class GameWorld {
     private int bossHpMax = 1;
     private float bossDamageHold = 0f;
 
-    private int lastCoinScore = 0;
     private float shieldTime = 0f;
     private float shieldAngle = 0f;
     private int reviveCharges = 0;
@@ -165,14 +163,10 @@ public abstract class GameWorld {
     private static final float BOSS_BAR_DRAIN_SPEED = 0.5f;
     private static final float BOSS_BAR_FLASH_TIME = 0.18f;
 
-    // 本地商城
-    private static final int PRICE_LUCKY_DRAW = 1;
-    private static final int PRICE_SHIELD = 3;
-    private static final int PRICE_REVIVE = 5;
+    // 商城道具效果
     private static final float SHIELD_DURATION = 10f;
     private static final float SHIELD_ORBIT_RADIUS = 62f;
     private static final float SHIELD_ICON_RADIUS = 14f;
-    private static final int COIN_PER_SCORE = 100;
 
     protected GameWorld(Context context, String difficulty) {
         this.context = context.getApplicationContext();
@@ -481,11 +475,6 @@ public abstract class GameWorld {
 
     private void addScore(int points, float x, float y, boolean boss) {
         score += points;
-        int coinLevel = score / COIN_PER_SCORE;
-        while (lastCoinScore < coinLevel) {
-            lastCoinScore++;
-            CoinStore.add(context, 1);
-        }
         scorePulseTime = SCORE_PULSE_DURATION;
         floatingScores.add(new FloatingScore(
                 "+" + points, x, y, FLOATING_SCORE_LIFE));
@@ -497,16 +486,8 @@ public abstract class GameWorld {
 
     // ================= 本地商城 =================
 
-    /** 当前金币余额。 */
-    synchronized int coinBalance() {
-        return CoinStore.get(context);
-    }
-
-    /** 幸运抽奖：花 1 币，从现有道具池随机抽一个，返回抽到的道具名。 */
-    synchronized String buyLuckyDraw() {
-        if (!CoinStore.spend(context, PRICE_LUCKY_DRAW)) {
-            return null;
-        }
+    /** 幸运抽奖：从现有道具池随机抽一个，返回抽到的道具名。 */
+    synchronized String applyLuckyDraw() {
         String[] types = {"Blood", "Bullet", "BulletPlus", "Bomb", "Freeze"};
         String type = types[random.nextInt(types.length)];
         try {
@@ -515,7 +496,6 @@ public abstract class GameWorld {
                     Math.round(heroAircraft.getPreciseLocationY()),
                     0, 0));
         } catch (IllegalAccessException e) {
-            CoinStore.add(context, PRICE_LUCKY_DRAW);
             return null;
         }
         return propLabel(type);
@@ -539,22 +519,15 @@ public abstract class GameWorld {
         }
     }
 
-    /** hit 的庇护：花 3 币，三个无敌图标环绕 10 秒挡子弹。 */
-    synchronized boolean buyShield() {
-        if (!CoinStore.spend(context, PRICE_SHIELD)) {
-            return false;
-        }
+    /** hit 的庇护：三个无敌图标环绕 10 秒挡子弹。 */
+    synchronized void applyShield() {
         shieldTime = SHIELD_DURATION;
         shieldAngle = 0f;
-        return true;
     }
 
-    /** 复活券：花 5 币，本局死亡时自动复活一次。 */
-    synchronized boolean buyRevive() {
+    /** 复活券：本局死亡时自动复活一次。 */
+    synchronized boolean applyRevive() {
         if (revivedThisGame || reviveCharges > 0) {
-            return false;
-        }
-        if (!CoinStore.spend(context, PRICE_REVIVE)) {
             return false;
         }
         reviveCharges = 1;
@@ -910,7 +883,6 @@ public abstract class GameWorld {
                 revivedThisGame = true;
                 reviveCharges = 0;
                 score = Math.max(0, Math.round(score * 0.85f));
-                lastCoinScore = Math.min(lastCoinScore, score / COIN_PER_SCORE);
                 heroAircraft.revive(0.5f);
                 MySoundPool.playGetSupply();
                 floatingScores.add(new FloatingScore(
@@ -1419,7 +1391,6 @@ public abstract class GameWorld {
         bossHpShown = 0f;
         bossBarFlashTime = 0f;
         bossLastHp = -1;
-        lastCoinScore = 0;
         shieldTime = 0f;
         shieldAngle = 0f;
         reviveCharges = 0;
