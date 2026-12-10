@@ -9,8 +9,8 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -19,21 +19,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 import edu.hitsz.dao.PlayerScore;
+import edu.hitsz.account.AccountClient;
 
-/** 云排行榜客户端：HTTP 查询与成绩上传，回调统一切回主线程。 */
+/** 云排行榜客户端：HTTP 查询，回调统一切回主线程。 */
 public final class CloudRankClient {
     public interface Callback {
         void onResult(List<PlayerScore> scores, String error);
     }
 
-    private static final int PORT = 8080;
     private static final int TIMEOUT_MS = 4000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     /** 查询某个难度的云榜单。 */
     public static void fetch(Context context, String difficulty,
                              Callback callback) {
-        Context app = context.getApplicationContext();
+        AccountClient.initialize(context);
+        String origin = AccountClient.origin();
         new Thread(() -> {
             List<PlayerScore> scores = new ArrayList<>();
             String error = null;
@@ -41,16 +42,18 @@ public final class CloudRankClient {
             try {
                 String query = URLEncoder.encode(
                         difficulty == null ? "普通" : difficulty, "UTF-8");
-                connection = open(baseUrl(app) + "/rank?difficulty=" + query);
+                connection = open(origin + "/rank?difficulty=" + query);
                 String body = read(connection);
                 JSONArray items = new JSONObject(body).getJSONArray("items");
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject item = items.getJSONObject(i);
-                    scores.add(new PlayerScore(
+                    PlayerScore score = new PlayerScore(
                             i + 1,
                             item.optString("name", "Player"),
                             item.optInt("score", 0),
-                            parseTime(item.optString("time", ""))));
+                            parseTime(item.optString("time", "")));
+                    score.setAccountName(item.optString("account", ""));
+                    scores.add(score);
                 }
             } catch (Exception e) {
                 error = e.getMessage() == null
@@ -66,53 +69,14 @@ public final class CloudRankClient {
         }, "cloud-rank-fetch").start();
     }
 
-    /** 上报一条成绩，失败不影响本地排行榜。 */
-    public static void upload(Context context, String name, int score,
-                              String difficulty) {
-        Context app = context.getApplicationContext();
-        new Thread(() -> {
-            HttpURLConnection connection = null;
-            try {
-                String form = "name=" + URLEncoder.encode(
-                        name == null || name.isEmpty() ? "Player" : name, "UTF-8")
-                        + "&score=" + score
-                        + "&difficulty=" + URLEncoder.encode(
-                        difficulty == null ? "普通" : difficulty, "UTF-8");
-                connection = open(baseUrl(app) + "/rank");
-                connection.setRequestMethod("POST");
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type",
-                        "application/x-www-form-urlencoded");
-                try (OutputStream output = connection.getOutputStream()) {
-                    output.write(form.getBytes(StandardCharsets.UTF_8));
-                }
-                read(connection);
-            } catch (Exception ignored) {
-                // 云端不可用时静默失败，本地榜单仍然可用
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
-        }, "cloud-rank-upload").start();
-    }
-
     private static HttpURLConnection open(String url) throws Exception {
-        HttpURLConnection connection =
-                (HttpURLConnection) new URL(url).openConnection();
+        URL address = new URL(url);
+        HttpURLConnection connection = (HttpURLConnection) ("http".equals(address.getProtocol())
+                ? address.openConnection(Proxy.NO_PROXY) : address.openConnection());
         connection.setConnectTimeout(TIMEOUT_MS);
         connection.setReadTimeout(TIMEOUT_MS);
+        connection.setInstanceFollowRedirects(false);
         return connection;
-    }
-
-    private static String baseUrl(Context context) {
-        String host = context
-                .getSharedPreferences("game_menu", Context.MODE_PRIVATE)
-                .getString("match_server_host", "127.0.0.1");
-        if (host == null || host.isEmpty()) {
-            host = "127.0.0.1";
-        }
-        return "http://" + host + ":" + PORT;
     }
 
     private static String read(HttpURLConnection connection) throws Exception {

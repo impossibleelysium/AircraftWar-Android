@@ -52,6 +52,18 @@
             style="@style/MenuSettingsSwitch"
             android:text="@string/enable_sound_effects" />
 
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/switch_account_button"
+            android:layout_width="208dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/game_settings_secondary"
+            android:text="切换账号"
+            android:textColor="#EDF8FF"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -63,6 +75,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:labelFor="@id/match_server_address"
+            android:gravity="center"
             android:text="@string/match_server_address_label"
             android:textColor="#EDF8FF"
             android:textSize="17sp" />
@@ -73,7 +86,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/game_settings_secondary"
-            android:gravity="center_vertical|start"
+            android:gravity="center"
             android:hint="@string/match_server_address_hint"
             android:imeOptions="actionDone"
             android:inputType="textNoSuggestions"
@@ -89,6 +102,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
+            android:gravity="center"
             android:text="@string/match_server_address_help"
             android:textColor="#A9BEDB"
             android:textSize="14sp" />

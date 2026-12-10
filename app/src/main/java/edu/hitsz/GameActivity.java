@@ -30,11 +30,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import edu.hitsz.dao.SQLiteScoreDao;
-import edu.hitsz.dao.ScoreDao;
 import edu.hitsz.game.BaseGame;
 import edu.hitsz.music.MyMediaPlayer;
 import edu.hitsz.music.MySoundPool;
-import edu.hitsz.net.CloudRankClient;
+import edu.hitsz.account.AccountClient;
 import edu.hitsz.onlineBattle.OnlineBattleView;
 import edu.hitsz.onlineBattle.OnlineMatchCoordinator;
 import edu.hitsz.rank.RankActivity;
@@ -45,6 +44,7 @@ import com.google.android.material.button.MaterialButton;
 public class GameActivity extends AppCompatActivity
         implements OnlineMatchCoordinator.MatchEventListener {
 
+    public static final String EXTRA_SCORE_OWNER = "score_owner";
     public static final String EXTRA_DIFFICULTY = "difficulty";
     public static final String EXTRA_MUSIC_ENABLED = "music_enabled";
     public static final String EXTRA_SOUND_EFFECTS_ENABLED = "sound_effects_enabled";
@@ -63,6 +63,7 @@ public class GameActivity extends AppCompatActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AccountClient.initialize(this);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         hideSystemBars();
@@ -427,10 +428,12 @@ public class GameActivity extends AppCompatActivity
 
     /** 保存本机成绩并进入对应难度的排行榜。 */
     private void saveScoreAndOpenRanking(int score, String difficulty, String playerName) {
-        ScoreDao scoreDao = new SQLiteScoreDao(this, difficulty);
         String name = playerName.isEmpty() ? "Player" : playerName;
-        scoreDao.AddScore(score, name);
-        CloudRankClient.upload(this, name, score, difficulty);
+        try (SQLiteScoreDao scoreDao = new SQLiteScoreDao(this, difficulty,
+                getIntent().getStringExtra(EXTRA_SCORE_OWNER))) {
+            scoreDao.AddScore(score, name);
+        }
+        AccountClient.retryScores();
 
         Intent intent = new Intent(this, RankActivity.class);
         intent.putExtra(RankActivity.EXTRA_DIFFICULTY, difficulty);

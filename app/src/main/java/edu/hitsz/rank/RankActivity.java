@@ -22,6 +22,8 @@ import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.PlayerScore;
 import edu.hitsz.dao.ScoreDao;
 import edu.hitsz.net.CloudRankClient;
+import edu.hitsz.account.AccountClient;
+import edu.hitsz.account.AccountDialog;
 import edu.hitsz.util.SoundEffectUtils;
 
 public class RankActivity extends AppCompatActivity {
@@ -43,6 +45,7 @@ public class RankActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AccountClient.initialize(this);
         setContentView(R.layout.activity_rank);
 
         difficulty = getIntent().getStringExtra(EXTRA_DIFFICULTY);
@@ -57,7 +60,6 @@ public class RankActivity extends AppCompatActivity {
                         true);
 
 
-        scoreDao = new SQLiteScoreDao(this, difficulty);
 
         ListView listView = findViewById(R.id.lv_rank);
         emptyView = findViewById(R.id.tv_empty);
@@ -89,6 +91,27 @@ public class RankActivity extends AppCompatActivity {
         if (cloudMode == cloud) {
             return;
         }
+        if (!cloud) {
+            selectSource(false);
+            return;
+        }
+        if (AccountClient.currentOwner().isEmpty()) {
+            AccountDialog.show(this, false, () -> selectSource(true));
+            return;
+        }
+        AccountClient.checkSession(error -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (error == null) {
+                selectSource(true);
+            } else if (AccountClient.currentOwner().isEmpty()) {
+                AccountDialog.show(this, false, () -> selectSource(true));
+            } else {
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void selectSource(boolean cloud) {
         cloudMode = cloud;
         updateSourceTabs();
         loadScores();
@@ -116,7 +139,6 @@ public class RankActivity extends AppCompatActivity {
             return;
         }
         difficulty = value;
-        scoreDao = new SQLiteScoreDao(this, difficulty);
         updateTabs();
         loadScores();
     }
@@ -146,13 +168,29 @@ public class RankActivity extends AppCompatActivity {
         loadScores();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (scoreDao instanceof SQLiteScoreDao) {
+            ((SQLiteScoreDao) scoreDao).close();
+        }
+        super.onDestroy();
+    }
+
     private void loadScores() {
-        if (cloudMode) {
+        if (cloudMode && !AccountClient.currentOwner().isEmpty()) {
             loadCloudScores();
             return;
         }
+        if (cloudMode) {
+            cloudMode = false;
+            updateSourceTabs();
+        }
 
         emptyView.setText("暂无排行榜数据");
+        if (scoreDao instanceof SQLiteScoreDao) {
+            ((SQLiteScoreDao) scoreDao).close();
+        }
+        scoreDao = new SQLiteScoreDao(this, difficulty);
         List<PlayerScore> scores = scoreDao.getAllScores();
 
         if (scores == null) {
@@ -177,9 +215,11 @@ public class RankActivity extends AppCompatActivity {
         emptyView.setText("正在加载云端榜单…");
         emptyView.setVisibility(View.VISIBLE);
         final String requested = difficulty;
+        final String requestedOwner = AccountClient.currentOwner();
 
         CloudRankClient.fetch(this, requested, (scores, error) -> {
-            if (!cloudMode || !requested.equals(difficulty)) {
+            if (isFinishing() || isDestroyed() || !cloudMode || !requested.equals(difficulty)
+                    || !requestedOwner.equals(AccountClient.currentOwner())) {
                 return;
             }
             if (error != null) {

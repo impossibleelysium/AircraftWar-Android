@@ -11,7 +11,7 @@ public class RankingDatabaseHelper extends SQLiteOpenHelper {
             "ranking.db";
 
     // 数据库结构版本
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
 
     // 表名和字段名交给 SQLiteScoreDao 复用
     public static final String TABLE_SCORES =
@@ -58,6 +58,7 @@ public class RankingDatabaseHelper extends SQLiteOpenHelper {
                         + ")";
 
         database.execSQL(createTableSql);
+        addOwnershipColumns(database);
     }
 
     @Override
@@ -66,9 +67,12 @@ public class RankingDatabaseHelper extends SQLiteOpenHelper {
             int oldVersion,
             int newVersion
     ) {
-        database.execSQL(
-                "DROP TABLE IF EXISTS " + TABLE_SCORES
-        );
-        onCreate(database);
+        if (oldVersion < 2) addOwnershipColumns(database);
+    }
+
+    private void addOwnershipColumns(SQLiteDatabase database) {
+        database.execSQL("ALTER TABLE scores ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
+        database.execSQL("ALTER TABLE scores ADD COLUMN cloud_record_id TEXT");
+        database.execSQL("ALTER TABLE scores ADD COLUMN cloud_uploaded INTEGER NOT NULL DEFAULT 0");
     }
 }

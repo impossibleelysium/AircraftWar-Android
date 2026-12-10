@@ -80,7 +80,10 @@ public class RankAdapter extends BaseAdapter {
         holder.delete.setSoundEffectsEnabled(soundEffectsEnabled);
 
         holder.rank.setText(String.valueOf(item.getRank()));
-        holder.name.setText(item.getPlayerName());
+        String account = item.getAccountName();
+        holder.name.setText(account.isEmpty() ? item.getPlayerName()
+                : holder.name.getContext().getString(R.string.rank_player_with_account,
+                        item.getPlayerName(), account));
         holder.score.setText(String.valueOf(item.getScore()));
         holder.time.setText(
                 item.getRecordTime() == null

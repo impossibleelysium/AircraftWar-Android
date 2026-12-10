@@ -10,10 +10,12 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import edu.hitsz.account.AccountClient;
 
 import edu.hitsz.database.RankingDatabaseHelper;
 
-public class SQLiteScoreDao implements ScoreDao {
+public class SQLiteScoreDao implements ScoreDao, AutoCloseable {
 
     private static final String TAG = "SQLiteScoreDao";
 
@@ -22,11 +24,17 @@ public class SQLiteScoreDao implements ScoreDao {
 
     private final RankingDatabaseHelper databaseHelper;
     private final String difficulty;
+    private final String owner;
 
     public SQLiteScoreDao(
             Context context,
             String difficulty
     ) {
+        this(context, difficulty, AccountClient.currentOwner());
+    }
+
+    public SQLiteScoreDao(Context context, String difficulty, String owner) {
+        this.owner = owner == null ? "" : owner;
         databaseHelper =
                 new RankingDatabaseHelper(context);
 
@@ -61,6 +69,11 @@ public class SQLiteScoreDao implements ScoreDao {
                 difficulty
         );
 
+        values.put("owner", owner);
+        if (!owner.isEmpty()) {
+            values.put("cloud_record_id", UUID.randomUUID().toString());
+        }
+
         long newId = database.insert(
                 RankingDatabaseHelper.TABLE_SCORES,
                 null,
@@ -77,6 +90,8 @@ public class SQLiteScoreDao implements ScoreDao {
     @Override
     public List<PlayerScore> getAllScores() {
         List<PlayerScore> scores = new ArrayList<>();
+        String accountName = !owner.isEmpty() && owner.equals(AccountClient.currentOwner())
+                ? AccountClient.username() : "";
 
         SQLiteDatabase database =
                 databaseHelper.getReadableDatabase();
@@ -89,10 +104,10 @@ public class SQLiteScoreDao implements ScoreDao {
         };
 
         String selection =
-                RankingDatabaseHelper.COLUMN_DIFFICULTY + "=?";
+                RankingDatabaseHelper.COLUMN_DIFFICULTY + "=? AND owner=?";
 
         String[] selectionArgs = {
-                difficulty
+                difficulty, owner
         };
 
         String orderBy =
@@ -148,6 +163,7 @@ public class SQLiteScoreDao implements ScoreDao {
                         );
 
                 playerScore.setId(id);
+                playerScore.setAccountName(accountName);
                 scores.add(playerScore);
 
                 rank++;
@@ -169,11 +185,11 @@ public class SQLiteScoreDao implements ScoreDao {
         String whereClause =
                 RankingDatabaseHelper.COLUMN_ID + "=? AND "
                         + RankingDatabaseHelper.COLUMN_DIFFICULTY
-                        + "=?";
+                        + "=? AND owner=?";
 
         String[] whereArgs = {
                 String.valueOf(score.getId()),
-                difficulty
+                difficulty, owner
         };
 
         int deletedRows = database.delete(
@@ -183,6 +199,46 @@ public class SQLiteScoreDao implements ScoreDao {
         );
 
         return deletedRows > 0;
+    }
+
+    public static final class PendingScore {
+        public final String recordId;
+        public final String name;
+        public final int score;
+        public final String difficulty;
+
+        PendingScore(String recordId, String name, int score, String difficulty) {
+            this.recordId = recordId;
+            this.name = name;
+            this.score = score;
+            this.difficulty = difficulty;
+        }
+    }
+
+    public List<PendingScore> pendingScores() {
+        List<PendingScore> pending = new ArrayList<>();
+        try (Cursor rows = databaseHelper.getReadableDatabase().rawQuery(
+                "SELECT cloud_record_id, player_name, score, difficulty FROM scores"
+                        + " WHERE owner=? AND cloud_record_id IS NOT NULL AND cloud_uploaded=0"
+                        + " ORDER BY _id LIMIT 20", new String[]{owner})) {
+            while (rows.moveToNext()) {
+                pending.add(new PendingScore(rows.getString(0), rows.getString(1),
+                        rows.getInt(2), rows.getString(3)));
+            }
+        }
+        return pending;
+    }
+
+    public void markUploaded(String recordId) {
+        ContentValues values = new ContentValues();
+        values.put("cloud_uploaded", 1);
+        databaseHelper.getWritableDatabase().update(RankingDatabaseHelper.TABLE_SCORES, values,
+                "owner=? AND cloud_record_id=?", new String[]{owner, recordId});
+    }
+
+    @Override
+    public void close() {
+        databaseHelper.close();
     }
 
     @Override

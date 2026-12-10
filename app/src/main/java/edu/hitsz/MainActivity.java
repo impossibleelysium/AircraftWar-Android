@@ -26,6 +26,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import edu.hitsz.account.AccountClient;
+import edu.hitsz.account.AccountDialog;
 import edu.hitsz.onlineBattle.OnlineMatchCoordinator;
 import edu.hitsz.util.SoundEffectUtils;
 import edu.hitsz.rank.RankActivity;
@@ -57,6 +59,7 @@ public class MainActivity extends AppCompatActivity {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
+        AccountClient.initialize(this);
         preferences = getSharedPreferences("game_menu", MODE_PRIVATE);
         // The old music setting controlled both kinds of audio.
         if (!preferences.contains(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED)) {
@@ -70,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.menu_settings).setOnClickListener(view -> showMenuSettingsDialog());
         findViewById(R.id.start_game_button).setOnClickListener(view -> {
             Intent intent = new Intent(this, GameActivity.class);
+            intent.putExtra(GameActivity.EXTRA_SCORE_OWNER, AccountClient.currentOwner());
             intent.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty());
             intent.putExtra(GameActivity.EXTRA_MUSIC_ENABLED, audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED));
             intent.putExtra(GameActivity.EXTRA_SOUND_EFFECTS_ENABLED,
@@ -89,10 +93,36 @@ public class MainActivity extends AppCompatActivity {
 
                     startActivity(intent);
                 });
+        if (savedInstanceState == null && AccountClient.currentOwner().isEmpty()) {
+            AccountDialog.show(this, true, () -> {});
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        AccountClient.retryScores();
     }
 
     /** 连接局域网地址时，在进入匹配页前处理 Android 17 的权限。 */
     private void requestOnlineGame() {
+        if (AccountClient.currentOwner().isEmpty()) {
+            AccountDialog.show(this, false, this::openOnlineGame);
+            return;
+        }
+        AccountClient.checkSession(error -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (error == null) {
+                openOnlineGame();
+            } else if (AccountClient.currentOwner().isEmpty()) {
+                AccountDialog.show(this, false, this::openOnlineGame);
+            } else {
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void openOnlineGame() {
         if (Build.VERSION.SDK_INT >= ANDROID_17_API_LEVEL
                 && !matchServerHost().startsWith("127.")
                 && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -105,7 +135,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void startOnlineGame() {
         Intent intent = new Intent(this, GameActivity.class);
+        if (AccountClient.currentOwner().isEmpty()) return;
         intent.putExtra(GameActivity.EXTRA_ONLINE, true);
+        intent.putExtra(GameActivity.EXTRA_SCORE_OWNER, AccountClient.currentOwner());
         intent.putExtra(GameActivity.EXTRA_MATCH_SERVER_HOST, matchServerHost());
         intent.putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty());
         intent.putExtra(GameActivity.EXTRA_MUSIC_ENABLED, audioEnabled(GameActivity.EXTRA_MUSIC_ENABLED));
@@ -193,6 +225,12 @@ public class MainActivity extends AppCompatActivity {
         bindAudioSwitch(panel, R.id.sound_effects_switch, GameActivity.EXTRA_SOUND_EFFECTS_ENABLED);
         EditText addressInput = panel.findViewById(R.id.match_server_address);
         addressInput.setText(matchServerHost());
+        android.widget.TextView accountButton = panel.findViewById(R.id.switch_account_button);
+        accountButton.setText(AccountClient.currentOwner().isEmpty() ? "登录账号" : "账号管理");
+        accountButton.setOnClickListener(view -> {
+            dialog.dismiss();
+            AccountDialog.showManagement(this, this::showMenuSettingsDialog);
+        });
         panel.findViewById(R.id.match_server_save_button)
                 .setOnClickListener(view -> saveMatchServerHost(addressInput, dialog));
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE

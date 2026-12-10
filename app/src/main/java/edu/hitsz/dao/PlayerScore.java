@@ -8,6 +8,7 @@ public class PlayerScore implements Comparable<PlayerScore> {
     private long id;
     private int rank;
     private String PlayerName;
+    private String accountName = "";
     private int score;
     private LocalDateTime RecordTime;
 
@@ -36,6 +37,14 @@ public class PlayerScore implements Comparable<PlayerScore> {
 
     public String getPlayerName() {
         return PlayerName;
+    }
+
+    public String getAccountName() {
+        return accountName;
+    }
+
+    public void setAccountName(String accountName) {
+        this.accountName = accountName;
     }
 
     public int getScore() {
